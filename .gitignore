@@ -1,0 +1,26 @@
+# Local secrets. The example file stays in the repo.
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env*
+
+# Tooling and build output
+.wrangler/
+node_modules/
+dist/
+build/
+out/
+
+# Shelf data. Never commit a real library or snapshot.
+snapshots/
+data/
+*.snapshot.json
+bookshelf*.json
+
+# Captures and logs
+screenshots/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
