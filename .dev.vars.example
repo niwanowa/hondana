@@ -1,2 +1,10 @@
 NOTION_TOKEN=paste_your_notion_integration_token
 NOTION_DATA_SOURCE_ID=paste_your_notion_data_source_id
+
+# Cloudflare Access. Team domain without https://, e.g. your-team.cloudflareaccess.com
+CF_ACCESS_TEAM_DOMAIN=your-team.cloudflareaccess.com
+CF_ACCESS_AUD=paste_your_access_application_aud
+
+# Local only: lets /api/books skip the Access check on localhost / 127.0.0.1.
+# Ignored on any other hostname. Never set this as a production secret.
+HONDANA_LOCAL_DEV_NO_ACCESS=1
