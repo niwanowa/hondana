@@ -1,13 +1,17 @@
 import { excludeFinished, filterByKind, hasFinished, pickDifferent } from "./pick.js";
+import { failureKind } from "./load.js";
+import { safeImageSrc, safeLink, storeLinkLabel } from "./links.js";
 import { matchesQuery } from "./search.js";
 
 const CATEGORIES = ["全部", "漫画", "技術書", "ラノベ", "その他"];
 const FRIENDLY_ERROR = "本棚を読み込めませんでした。通信状況を確認して、もう一度試してください。";
+const AUTH_ERROR = "ログインの有効期限が切れたようです。ページを開き直してログインしてください。";
 
 const state = {
   status: "loading",
   books: [],
   message: "",
+  authExpired: false,
   generatedAt: "",
   category: "全部",
   query: "",
@@ -39,29 +43,6 @@ function formatWhen(iso) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
-}
-
-function safeImageSrc(value) {
-  if (typeof value !== "string" || value.length === 0) return "/placeholder.svg";
-  if (value.startsWith("/") && !value.startsWith("//") && !value.includes("\\")) return value;
-  try {
-    const url = new URL(value);
-    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
-  } catch {
-    return "/placeholder.svg";
-  }
-  return "/placeholder.svg";
-}
-
-function safeLink(value) {
-  if (typeof value !== "string" || value.length === 0) return "";
-  try {
-    const url = new URL(value);
-    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
-  } catch {
-    return "";
-  }
-  return "";
 }
 
 function text(value, fallback = "—") {
@@ -105,11 +86,21 @@ function ensureCurrentPick() {
 async function loadBooks() {
   state.status = "loading";
   state.message = "";
+  state.authExpired = false;
   state.detailId = null;
   builtView = "";
   render();
   try {
-    const response = await fetch("/api/books", { headers: { Accept: "application/json" } });
+    // "manual" keeps an Access redirect visible instead of failing as CORS.
+    const response = await fetch("/api/books", {
+      headers: { Accept: "application/json" },
+      redirect: "manual",
+      credentials: "same-origin",
+    });
+    if (failureKind(response) === "auth") {
+      state.authExpired = true;
+      throw new Error(AUTH_ERROR);
+    }
     const payload = await response.json().catch(() => null);
     if (!response.ok || !payload || !Array.isArray(payload.books)) {
       const message = payload && typeof payload.error === "string" ? payload.error : FRIENDLY_ERROR;
@@ -175,9 +166,11 @@ function renderStatus() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "primary";
-    button.textContent = "再読み込み";
+    button.textContent = state.authExpired ? "ログインし直す" : "再読み込み";
+    // A full page load lets Cloudflare Access run its login when the
+    // session has expired; a plain refetch never reaches it.
     button.addEventListener("click", () => {
-      loadBooks();
+      location.reload();
     });
     box.append(title, body, button);
   }
@@ -408,7 +401,7 @@ function renderPick(book, animate) {
   const accounts = listOf(book.accounts);
   if (accounts.length) card.append(chipRow(accounts));
   const link = safeLink(book.url);
-  if (link) card.append(dmmLink(link));
+  if (link) card.append(storeLink(book, link));
   return card;
 }
 
@@ -424,13 +417,13 @@ function chipRow(items) {
   return row;
 }
 
-function dmmLink(href) {
+function storeLink(book, href) {
   const link = document.createElement("a");
-  link.className = "dmm";
+  link.className = "store-link";
   link.href = href;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
-  link.textContent = "DMMで開く";
+  link.textContent = storeLinkLabel(book, href);
   return link;
 }
 
@@ -467,26 +460,34 @@ function closeDetail() {
   lastFocused = null;
 }
 
+function removeSheet() {
+  const open = sheetRoot.querySelector("dialog");
+  if (open?.open) open.close();
+  sheetRoot.replaceChildren();
+  document.body.classList.remove("sheet-open");
+}
+
+// A modal <dialog> keeps Tab inside the sheet, makes the page behind it
+// inert, and turns Escape into a cancel event.
 function renderSheet() {
   const book = state.status === "ready" ? state.books.find((item) => item.id === state.detailId) : null;
-  if (!book) {
-    sheetRoot.replaceChildren();
-    document.body.classList.remove("sheet-open");
-    return;
-  }
+  removeSheet();
+  if (!book) return;
 
-  const backdrop = document.createElement("div");
-  backdrop.className = "backdrop";
-  backdrop.addEventListener("click", (event) => {
-    if (event.target === backdrop) closeDetail();
+  const sheet = document.createElement("dialog");
+  sheet.className = "sheet";
+  sheet.setAttribute("aria-labelledby", "sheet-title");
+  sheet.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeDetail();
+  });
+  // Clicks on the ::backdrop target the dialog itself; content sits inside .sheet-body.
+  sheet.addEventListener("click", (event) => {
+    if (event.target === sheet) closeDetail();
   });
 
-  const sheet = document.createElement("section");
-  sheet.className = "sheet";
-  sheet.tabIndex = -1;
-  sheet.setAttribute("role", "dialog");
-  sheet.setAttribute("aria-modal", "true");
-  sheet.setAttribute("aria-labelledby", "sheet-title");
+  const body = document.createElement("div");
+  body.className = "sheet-body";
 
   const bar = document.createElement("div");
   bar.className = "sheet-bar";
@@ -510,7 +511,7 @@ function renderSheet() {
 
   const accounts = listOf(book.accounts);
   const statuses = listOf(book.status);
-  sheet.append(
+  body.append(
     bar,
     cover,
     title,
@@ -525,23 +526,17 @@ function renderSheet() {
     const adult = document.createElement("p");
     adult.className = "adult";
     adult.textContent = "成人向け";
-    sheet.append(adult);
+    body.append(adult);
   }
   const link = safeLink(book.url);
-  if (link) sheet.append(dmmLink(link));
+  if (link) body.append(storeLink(book, link));
 
-  backdrop.append(sheet);
-  sheetRoot.replaceChildren(backdrop);
+  sheet.append(body);
+  sheetRoot.replaceChildren(sheet);
   document.body.classList.add("sheet-open");
+  sheet.showModal();
   close.focus();
 }
-
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && state.detailId) {
-    event.preventDefault();
-    closeDetail();
-  }
-});
 
 window.addEventListener("hashchange", () => {
   state.detailId = null;

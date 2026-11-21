@@ -4,6 +4,8 @@ const PRECACHE = [
   "/index.html",
   "/css/app.css",
   "/js/app.js",
+  "/js/links.js",
+  "/js/load.js",
   "/js/pick.js",
   "/js/search.js",
   "/placeholder.svg",
