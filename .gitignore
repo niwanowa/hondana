@@ -20,6 +20,7 @@ bookshelf*.json
 # Captures and logs
 screenshots/
 *.log
+*.err
 
 # OS
 .DS_Store
