@@ -1,0 +1,89 @@
+{
+  "generatedAt": "2026-01-01T00:00:00.000Z",
+  "books": [
+    {
+      "id": "sample-manga-1",
+      "title": "サンプル漫画 1",
+      "author": "架空 太郎",
+      "kind": "漫画",
+      "genre": "ファンタジー",
+      "accounts": ["DMM1"],
+      "stores": ["DMM"],
+      "status": ["未購入続刊あり"],
+      "volumes": "1〜3巻",
+      "cover": "/placeholder.svg",
+      "url": "https://example.com/sample-manga-1",
+      "adult": false
+    },
+    {
+      "id": "sample-manga-2",
+      "title": "サンプル漫画 2",
+      "author": "架空 花子",
+      "kind": "漫画",
+      "genre": "日常",
+      "accounts": ["Kindle"],
+      "stores": ["Kindle"],
+      "status": ["完結"],
+      "volumes": "全5巻",
+      "cover": "/placeholder.svg",
+      "url": "https://example.com/sample-manga-2",
+      "adult": false
+    },
+    {
+      "id": "sample-tech",
+      "title": "サンプル技術書",
+      "author": "架空 技術者",
+      "kind": "技術書",
+      "genre": "プログラミング",
+      "accounts": ["Kindle"],
+      "stores": ["Kindle"],
+      "status": ["未購入続刊あり"],
+      "volumes": "第2版",
+      "cover": "/placeholder.svg",
+      "url": "",
+      "adult": false
+    },
+    {
+      "id": "sample-ln",
+      "title": "サンプルラノベ",
+      "author": "架空 小説家",
+      "kind": "ラノベ",
+      "genre": "SF",
+      "accounts": ["DMM2", "Kindle"],
+      "stores": ["DMM"],
+      "status": ["未購入続刊あり"],
+      "volumes": "1〜2巻",
+      "cover": "/placeholder.svg",
+      "url": "https://example.com/sample-ln",
+      "adult": false
+    },
+    {
+      "id": "sample-other",
+      "title": "サンプルその他",
+      "author": "架空 著者",
+      "kind": "その他",
+      "genre": "エッセイ",
+      "accounts": [],
+      "stores": [],
+      "status": ["読了"],
+      "volumes": "全1冊",
+      "cover": "/placeholder.svg",
+      "url": "",
+      "adult": false
+    },
+    {
+      "id": "sample-manga-r",
+      "title": "サンプル漫画 R",
+      "author": "架空 次郎",
+      "kind": "漫画",
+      "genre": "ミステリー",
+      "accounts": ["DMM3"],
+      "stores": ["DMM"],
+      "status": [],
+      "volumes": "1巻",
+      "cover": "/placeholder.svg",
+      "url": "https://example.com/sample-manga-r",
+      "adult": true
+    }
+  ]
+}
