@@ -1,4 +1,4 @@
-const CACHE = "hondana-static-v2";
+const CACHE = "hondana-static-v3";
 const PRECACHE = [
   "/",
   "/index.html",
@@ -23,33 +23,31 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Only the static shell is cached. The bookshelf (/api/*) and Access
+// endpoints (/cdn-cgi/*) always go straight to the network and are never
+// stored on the device.
+function shouldHandle(url, origin) {
+  if (url.origin !== origin) return false;
+  if (url.pathname.startsWith("/api/")) return false;
+  if (url.pathname.startsWith("/cdn-cgi/")) return false;
+  return true;
+}
+
+function cacheable(response) {
+  // A redirected or non-basic response may be an Access login page.
+  return response.ok && !response.redirected && response.type === "basic";
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
-  if (url.pathname === "/api/books") {
-    event.respondWith(
-      fetch(request).catch(async () => {
-        const cached = await caches.match(request);
-        if (cached) return cached;
-        return new Response(JSON.stringify({ error: "本棚データを取得できませんでした" }), {
-          status: 503,
-          headers: {
-            "Content-Type": "application/json; charset=utf-8",
-            "Cache-Control": "private, no-store",
-          },
-        });
-      }),
-    );
-    return;
-  }
+  if (!shouldHandle(url, self.location.origin)) return;
 
   event.respondWith(
     fetch(request)
       .then((response) => {
-        if (response.ok) {
+        if (cacheable(response)) {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(request, copy));
         }
