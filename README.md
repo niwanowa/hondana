@@ -4,6 +4,15 @@
 
 配信は Cloudflare Pages です。静的ファイルと Pages Functions を同じホスト名で出します。アクセス制限は Cloudflare Access で行い、その設定はこのリポジトリの外です。`/api/books` は Access が付ける JWT を自分でも検証し、検証できなければ 401 を返します。このリポジトリは後から公開する想定なので、秘密情報や本物の蔵書はコミットしません。
 
+## 再現手順
+
+このリポジトリだけを見て、同じ構成を再現できます。
+
+1. [Notion のデータベースを作る](docs/SETUP-NOTION.md)
+2. [Cloudflare の構成を作り、デプロイする](docs/SETUP-CLOUDFLARE.md)
+
+考え方とデータの流れは [docs/DESIGN.md](docs/DESIGN.md) にまとめています。
+
 ## 構成
 
 - `public/` … ビルド不要の静的 UI（HTML / CSS / vanilla JS）
