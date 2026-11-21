@@ -1,0 +1,17 @@
+{
+  "name": "hondana",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler pages dev",
+    "deploy": "wrangler pages deploy public --project-name hondana",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "wrangler": "^4.45.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261119.1": true
+  }
+}

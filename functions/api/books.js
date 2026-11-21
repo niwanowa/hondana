@@ -1,0 +1,148 @@
+import { mapNotionPage } from "../_lib/notion.js";
+
+const NOTION_VERSION = "2025-09-03";
+// Synthetic key so the Cache API entry is not tied to the visitor's URL.
+const NOTION_CACHE_URL = "https://hondana.invalid/cache/notion-books";
+const CLIENT_CACHE = "private, max-age=60";
+
+function json(body, status, cacheControl) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": cacheControl,
+    },
+  });
+}
+
+async function readSnapshot(env) {
+  if (!env?.BOOKSHELF || typeof env.BOOKSHELF.get !== "function") return null;
+  try {
+    const snapshot = await env.BOOKSHELF.get("snapshot", "json");
+    if (!snapshot || !Array.isArray(snapshot.books)) return null;
+    return {
+      generatedAt: typeof snapshot.generatedAt === "string" ? snapshot.generatedAt : null,
+      books: snapshot.books,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function queryNotion(token, dataSourceId) {
+  const books = [];
+  let cursor;
+  do {
+    const payload = { page_size: 100 };
+    if (cursor) payload.start_cursor = cursor;
+    const response = await fetch(
+      `https://api.notion.com/v1/data_sources/${encodeURIComponent(dataSourceId)}/query`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Notion-Version": NOTION_VERSION,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`Notion query failed (${response.status})`);
+    }
+    const data = await response.json();
+    for (const page of data.results || []) {
+      books.push(mapNotionPage(page));
+    }
+    cursor = data.has_more ? data.next_cursor : undefined;
+  } while (cursor);
+  return books;
+}
+
+function snapshotResponse(snapshot) {
+  return json(
+    {
+      generatedAt: snapshot.generatedAt,
+      source: "snapshot",
+      books: snapshot.books,
+    },
+    200,
+    CLIENT_CACHE,
+  );
+}
+
+async function notionResponse(env, token, dataSourceId) {
+  const cache = caches.default;
+  const cacheKey = new Request(NOTION_CACHE_URL, { method: "GET" });
+
+  try {
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      const payload = await cached.json();
+      if (payload && Array.isArray(payload.books)) {
+        return json(
+          {
+            generatedAt: payload.generatedAt,
+            source: "notion",
+            books: payload.books,
+          },
+          200,
+          CLIENT_CACHE,
+        );
+      }
+    }
+  } catch {
+    // A cache miss or a bad entry falls through to Notion.
+  }
+
+  try {
+    const books = await queryNotion(token, dataSourceId);
+    const generatedAt = new Date().toISOString();
+    // caches.default will not store a private response, so the stored copy
+    // is public for about five minutes. Callers still get a private header.
+    const stored = new Response(JSON.stringify({ generatedAt, books }), {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+      },
+    });
+    try {
+      await cache.put(cacheKey, stored);
+    } catch {
+      // Returning fresh data matters more than caching it.
+    }
+    return json(
+      { generatedAt, source: "notion", books },
+      200,
+      CLIENT_CACHE,
+    );
+  } catch {
+    const snapshot = await readSnapshot(env);
+    if (snapshot) return snapshotResponse(snapshot);
+    return json(
+      { error: "本棚データを取得できませんでした" },
+      503,
+      "private, no-store",
+    );
+  }
+}
+
+export async function onRequestGet(context) {
+  const env = context?.env ?? {};
+  const token = env.NOTION_TOKEN;
+  const dataSourceId = env.NOTION_DATA_SOURCE_ID;
+
+  if (token && dataSourceId) {
+    return notionResponse(env, token, dataSourceId);
+  }
+
+  const snapshot = await readSnapshot(env);
+  if (!snapshot) {
+    return json(
+      { error: "本棚データを取得できませんでした" },
+      503,
+      "private, no-store",
+    );
+  }
+  return snapshotResponse(snapshot);
+}
