@@ -159,6 +159,7 @@ function render() {
 }
 
 function renderStatus() {
+  main.classList.remove("next-screen");
   main.replaceChildren();
   const box = document.createElement("section");
   box.className = "status";
@@ -184,6 +185,7 @@ function renderStatus() {
 }
 
 function buildShelf() {
+  main.classList.remove("next-screen");
   main.replaceChildren();
   const search = document.createElement("input");
   search.className = "search";
@@ -295,6 +297,7 @@ function renderCard(book) {
 }
 
 function buildNext() {
+  main.classList.add("next-screen");
   main.replaceChildren();
   const chips = document.createElement("div");
   chips.className = "cats";
@@ -305,6 +308,7 @@ function buildNext() {
   const checkLabel = document.createElement("label");
   checkLabel.className = "check";
   checkLabel.id = "finished-label";
+  checkLabel.hidden = !hasFinished(state.books);
   const checkbox = document.createElement("input");
   checkbox.type = "checkbox";
   checkbox.id = "exclude-finished";

@@ -34,10 +34,15 @@
 
 * { box-sizing: border-box; }
 
-html, body { min-height: 100%; }
+html, body { height: 100%; }
 
 body {
   margin: 0;
+  min-height: 100dvh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   font-family: var(--sans);
   color: var(--ink);
   background:
@@ -58,9 +63,19 @@ button, input { font: inherit; color: inherit; }
   width: min(960px, 100%);
   margin: 0 auto;
   padding: 18px 16px 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-.top { margin-bottom: 14px; }
+.top { margin-bottom: 14px; flex: none; }
+
+main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
 
 .brand-kicker {
   margin: 0;
@@ -242,6 +257,36 @@ h1 {
   min-height: 44px;
 }
 
+/* display:flex would otherwise override the hidden attribute. */
+.check[hidden] {
+  display: none !important;
+}
+
+.next-screen {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.next-screen .cats,
+.next-screen .check {
+  flex: none;
+}
+
+.next-screen #pick-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.next-screen .again {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  flex-shrink: 0;
+  margin-top: 8px;
+}
+
 .check input {
   width: 18px;
   height: 18px;
@@ -261,11 +306,26 @@ h1 {
 
 .cover.hero {
   width: auto;
-  height: min(46dvh, 440px);
   margin: 0 auto 14px;
 }
 
-.sheet .cover.hero { height: min(48dvh, 480px); }
+.pick-card .cover.hero {
+  width: min(100%, calc(45vh * 2 / 3));
+  max-width: calc(45vh * 2 / 3);
+  height: auto;
+  max-height: 45vh;
+  aspect-ratio: 2 / 3;
+  margin: 0 auto 8px;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.sheet .cover.hero {
+  width: min(100%, calc(min(48dvh, 480px) * 2 / 3));
+  max-width: 100%;
+  height: min(48dvh, 480px);
+  max-height: min(48dvh, 480px);
+}
 
 .author, .meta { margin: 4px 0 0; color: var(--muted); }
 

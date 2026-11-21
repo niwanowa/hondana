@@ -1,4 +1,4 @@
-const CACHE = "hondana-static-v1";
+const CACHE = "hondana-static-v2";
 const PRECACHE = [
   "/",
   "/index.html",
