@@ -17,6 +17,8 @@
 
 - `public/` … ビルド不要の静的 UI（HTML / CSS / vanilla JS）
 - `functions/api/books.js` … `GET /api/books`
+- `functions/api/books/[id].js` … `PATCH /api/books/:id`（読了日だけを Notion と KV に書く）
+- `scripts/lib/import-rules.mjs` … 取り込みで巻が増えたら 読了日 を消す判定（取り込みスクリプトから使う）
 - `functions/_lib/notion.js` … Notion のページを本の形へ変換する純粋関数
 - `functions/_lib/access.js` … Cloudflare Access の JWT 検証（Web Crypto、RS256）
 - `public/_headers` … CSP、`X-Content-Type-Options`、`Referrer-Policy`
@@ -34,7 +36,11 @@
 - Notion への問い合わせは 10 秒でタイムアウトします。失敗時のログはステータスとコードだけで、トークンは出しません。キャッシュのキーにはリクエストのオリジンとデータソース ID のハッシュが入るので、本番とプレビューで混ざりません。
 - どちらも無いときは KV バインディング `BOOKSHELF` のキー `snapshot` を読みます。中身は `{ "generatedAt", "books" }` です。無ければ 503 の JSON です。
 
-本の形は `id`, `title`, `author`, `kind`, `genre`, `accounts`, `stores`, `status`, `volumes`, `cover`, `url`, `adult` です。Notion のプロパティ名は `作品名`、`作者`、`種類`、`ジャンル`、`アカウント`、`ストア`、`状態`、`持っている巻`、`表紙URL`（無ければ `表紙` の先頭ファイル、さらにページカバー）、`作品URL`、`成人向け` です。
+本の形は `id`, `title`, `author`, `kind`, `genre`, `accounts`, `stores`, `status`, `volumes`, `cover`, `url`, `adult`, `finishedOn` です。Notion のプロパティ名は `作品名`、`作者`、`種類`、`ジャンル`、`アカウント`、`ストア`、`状態`、`持っている巻`、`表紙URL`（無ければ `表紙` の先頭ファイル、さらにページカバー）、`作品URL`、`成人向け`、`読了日` です。
+
+### 読了
+
+読了かどうかは Notion の日付プロパティ `読了日`（JSON では `finishedOn`、`"YYYY-MM-DD"` か `null`）だけで決まります。`状態` は作品の状態（完結など）で、読了には使いません。詳細シートの「読了にする」（日本時間の今日）、日付の変更、「読了を取り消す」は `PATCH /api/books/:id` に `{ "finishedOn": "2026-11-22" }` か `{ "finishedOn": null }` を送ります。関数は Access JWT を検証し、Notion の 読了日 を更新してから KV のスナップショットのその本だけを書き換えます。書き込みには `NOTION_TOKEN` が必須です。詳しくは [docs/SETUP-CLOUDFLARE.md](docs/SETUP-CLOUDFLARE.md) と [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 設定
 
@@ -42,7 +48,7 @@
 
 | 名前 | 役割 |
 | --- | --- |
-| `NOTION_TOKEN` | Notion インテグレーションのトークン |
+| `NOTION_TOKEN` | Notion インテグレーションのトークン（読了の記録に必須。Read / Update content） |
 | `NOTION_DATA_SOURCE_ID` | 問い合わせる Notion データソースの ID |
 | `BOOKSHELF` | スナップショット用の KV バインディング |
 | `CF_ACCESS_TEAM_DOMAIN` | Access のチームドメイン（`your-team.cloudflareaccess.com` の形、`https://` なし） |
@@ -106,4 +112,4 @@ npm run deploy
 npm test
 ```
 
-Notion の変換、Access JWT の検証（ヘッダなし・偽造・ユーザー・サービストークン・設定なし）、Notion 失敗時の戻り先、Service Worker が本棚を端末に保存しないこと、ストア別のリンク名、「もう1回」が候補2件以上のとき今の本を引き直さないことなどを確認します。
+Notion の変換、Access JWT の検証（ヘッダなし・偽造・ユーザー・サービストークン・設定なし）、読了日の書き込み API（検証、Notion → KV の順序と失敗時の扱い）、Notion 失敗時の戻り先、Service Worker が本棚を端末に保存しないこと、ストア別のリンク名、「もう1回」が候補2件以上のとき今の本を引き直さないことなどを確認します。

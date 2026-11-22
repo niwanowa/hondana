@@ -60,10 +60,12 @@ id = "<KV_NAMESPACE_ID>"
 | --- | --- | --- | --- |
 | `CF_ACCESS_TEAM_DOMAIN` | secret またはプレーンな変数 | **必須**（無いと `/api/books` は常に 401） | Access のチームドメイン。`https://` なし。形は `<team>.cloudflareaccess.com` |
 | `CF_ACCESS_AUD` | 同上 | **必須**（同上） | Access アプリケーションの Audience（AUD）タグ |
-| `NOTION_TOKEN` | secret | ライブ取得するとき | Notion 内部インテグレーションのトークン |
-| `NOTION_DATA_SOURCE_ID` | secret または変数 | ライブ取得するとき（トークンと両方必要） | 問い合わせるデータソースの ID |
+| `NOTION_TOKEN` | **secret** | **読了の記録（書き込み）に必須**。ライブ取得にも使う | Notion 内部インテグレーションのトークン（Read content と Update content）。無いと `PATCH /api/books/:id` は 503。`GET` はスナップショットを返し続ける |
+| `NOTION_DATA_SOURCE_ID` | secret または変数 | ライブ取得するとき（トークンと両方必要） | 問い合わせるデータソースの ID。書き込みには不要 |
 | `HONDANA_LOCAL_DEV_NO_ACCESS` | ローカルの `.dev.vars` のみ | ローカル開発時 | `1` のとき、ホストが localhost / 127.0.0.1 / [::1] なら Access 検証を省略。**本番の secret には入れない** |
-| `BOOKSHELF` | KV バインディング | スナップショットを使うとき | キー `snapshot` を読む |
+| `BOOKSHELF` | KV バインディング | スナップショットを使うとき、**読了の記録をするとき** | キー `snapshot` を読む。書き込み時はその本の `finishedOn` だけを書き換えて保存する |
+
+`NOTION_TOKEN` だけを設定し `NOTION_DATA_SOURCE_ID` を設定しない構成では、読み込みは KV のスナップショット、読了の記録は Notion と KV の両方、になります。
 
 Production と Preview の両方に、同じ名前で設定してください。
 
@@ -72,14 +74,15 @@ Production と Preview の両方に、同じ名前で設定してください。
 ```bash
 npx wrangler pages secret put CF_ACCESS_TEAM_DOMAIN --project-name <your-project>
 npx wrangler pages secret put CF_ACCESS_AUD --project-name <your-project>
-# ライブで Notion を読むときだけ:
+# 読了の記録（書き込み）に必須。ライブ取得にも使う:
 npx wrangler pages secret put NOTION_TOKEN --project-name <your-project>
+# ライブで Notion を読むときだけ:
 npx wrangler pages secret put NOTION_DATA_SOURCE_ID --project-name <your-project>
 ```
 
 ## 4. Zero Trust / Access アプリケーション
 
-`/api/books` は、エッジの Access に加えて、関数内でも `Cf-Access-Jwt-Assertion` を検証します。Access を掛け忘れると静的ファイル（アプリの外枠）が見えてしまうので、次のホスト名を**両方**アプリケーションに含めてください。
+`/api/books` と `/api/books/:id` は、エッジの Access に加えて、関数内でも `Cf-Access-Jwt-Assertion` を検証します。Access を掛け忘れると静的ファイル（アプリの外枠）が見えてしまうので、次のホスト名を**両方**アプリケーションに含めてください。
 
 - 本番: `<your-project>.pages.dev`（独自ドメインを使うならそれも）
 - プレビュー: `*.<your-project>.pages.dev`
@@ -143,13 +146,36 @@ CI やスクリプトから HTML / API を確認するとき、ブラウザの�
       "volumes": "1〜3巻",
       "cover": "https://example.com/covers/star-atlas.jpg",
       "url": "https://example.com/books/star-atlas",
-      "adult": false
+      "adult": false,
+      "finishedOn": "2026-11-22"
     }
   ]
 }
 ```
 
 より長い架空データは `sample/snapshot.example.json` にあります。`id` は一意なら何でも構いません（ライブ取得では Notion のページ ID になります）。`cover` は https の URL、または同一オリジンのパスです。
+
+- `finishedOn` は Notion の **読了日** です。`"YYYY-MM-DD"` なら読了、`null`（またはフィールド無し）なら未読です。**状態** の値は読了の判定に使いません。
+- アプリから読了を記録するには、`id` が Notion のページ ID である必要があります。ページ URL の末尾の 32 桁の16進（ハイフンなし）でも、ハイフン付きの UUID でも構いません。架空の `sample-...` のような id の本は記録できません（400）。
+
+### 読了の記録（書き込み API）
+
+アプリの詳細シートの「読了にする」「読了日の変更」「読了を取り消す」は、次の API を呼びます。書き換えるのは 読了日 だけです。
+
+```
+PATCH /api/books/:id
+Content-Type: application/json
+
+{ "finishedOn": "2026-11-22" }   # 読了日を設定・変更
+{ "finishedOn": null }           # 読了日を空にする（"" も同じ意味）
+```
+
+- 認証は `GET /api/books` と同じ Access JWT 検証です（fail closed、ローカルバイパスも同じ条件）。
+- `:id` は 32 桁の16進かハイフン付き UUID。KV のスナップショット `books` にその本が無ければ **404**、形が違えば **400**。`finishedOn` は実在する日付の `YYYY-MM-DD` か `null` だけで、それ以外（`2026-02-31`、時刻付き、他の書式、余分なキー）は **400**。JSON 以外は **415**、PATCH 以外は **405**、別オリジンからの `Origin` は **403** です。
+- 処理順は (1) Notion `PATCH https://api.notion.com/v1/pages/{id}`（`Notion-Version: 2025-09-03`、ハイフン付き UUID に直して送る）、(2) KV `snapshot` のその本の `finishedOn` だけを書き換えて保存、です。Notion が失敗したら KV は書かずに **502**。Notion 成功後に KV が失敗したら **502**（`notionUpdated: true`）。どちらも同じ値を書くだけなので、そのまま再試行して構いません。
+- `NOTION_TOKEN` が無い、`BOOKSHELF` が無い、スナップショットが無いときは **503** です。
+- 成功は **200** で `{ "id": "<スナップショットの id>", "finishedOn": "2026-11-22" | null }`。応答は常に `Cache-Control: private, no-store` です。
+- ライブ取得を使っている場合は、そのデータセンターの Cache API の本棚キャッシュも消します（他の場所では最大約 5 分古いままのことがあります）。
 
 作ったファイルをリモート KV へ入れる:
 
@@ -184,6 +210,9 @@ npm run deploy
 | `source` | ライブ設定ありなら `"notion"`、無ければ `"snapshot"`。どちらも無ければ 503 |
 | 種類タブ | 全部 / 漫画 / 技術書 / ラノベ / その他 |
 | 「次なに読む？」 | 表紙・タイトル・ストアへのリンク・「もう1回」が、スクロールせず見える |
+| 詳細シートで「読了にする」 | 日本時間の今日が入り、表紙に「読了」バッジが付く。Notion の 読了日 にも同じ日付が入る |
+| 「読了を取り消す」 | 未読に戻り、Notion の 読了日 が空になる |
+| ヘッダ無しで `PATCH <origin>/api/books/<id>` | Access のログインへ 302、関数まで届いた場合は 401 |
 | 表紙 | 外部 CDN の https 画像が表示される（CSP で `img-src` に `https:` を許可している） |
 | 未ログインで静的ファイルだけ見える場合 | Access の公開先に `*.<your-project>.pages.dev` が含まれているか確認 |
 
@@ -203,3 +232,6 @@ npm test
 - **302 のあとログインできない**: Access の許可メール、アプリケーションの公開先ホスト名。
 - **200 だが books が空 / 503**: スナップショット未投入、または Notion の共有・データソース ID 違い。ライブ失敗時はスナップショットへ落ちます。
 - **プレビューだけスナップショットが無い**: Preview にも `BOOKSHELF` バインディングが付いているか。
+- **「読了の記録が設定されていません」（503）**: その環境に `NOTION_TOKEN` と `BOOKSHELF` があるか。
+- **「Notion に保存できませんでした」（502）**: インテグレーションに Update content があるか、データベースが共有されているか、プロパティ名が「読了日」（日付）か。ログには `notion: page update failed status=<HTTP> code=<コード>` だけが出ます。
+- **「その本は本棚にありません」（404）**: KV のスナップショットにその本が無い（Notion に追加したばかりなど）。スナップショットを作り直して投入してください。

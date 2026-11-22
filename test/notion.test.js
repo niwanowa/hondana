@@ -22,6 +22,7 @@ function basePage(overrides = {}) {
       表紙URL: { type: "url", url: "https://example.com/cover.jpg" },
       作品URL: { type: "url", url: "https://example.com/work" },
       成人向け: { type: "checkbox", checkbox: true },
+      読了日: { type: "date", date: { start: "2026-11-22", end: null, time_zone: null } },
     },
     ...overrides,
   };
@@ -41,6 +42,7 @@ test("maps a Notion page onto the book shape", () => {
     cover: "https://example.com/cover.jpg",
     url: "https://example.com/work",
     adult: true,
+    finishedOn: "2026-11-22",
   });
 });
 
@@ -85,6 +87,7 @@ test("uses empty values when properties are missing", () => {
     cover: "",
     url: "",
     adult: false,
+    finishedOn: null,
   });
 });
 
@@ -100,4 +103,26 @@ test("drops empty multi-select names and ignores a false checkbox", () => {
   assert.deepEqual(book.accounts, ["DMM1", "Kindle"]);
   assert.equal(book.adult, false);
   assert.equal(book.kind, "");
+});
+
+test("maps 読了日 to finishedOn as a calendar date, or null", () => {
+  const withDate = (date) => {
+    const page = basePage();
+    page.properties["読了日"] = { type: "date", date };
+    return mapNotionPage(page).finishedOn;
+  };
+  assert.equal(withDate({ start: "2026-01-05" }), "2026-01-05");
+  assert.equal(withDate({ start: "2026-01-05T23:30:00.000+09:00", end: null }), "2026-01-05");
+  assert.equal(withDate(null), null);
+  assert.equal(withDate({ start: null }), null);
+  assert.equal(withDate({ start: "not a date" }), null);
+
+  const missing = basePage();
+  delete missing.properties["読了日"];
+  assert.equal(mapNotionPage(missing).finishedOn, null);
+
+  const statusOnly = basePage();
+  delete statusOnly.properties["読了日"];
+  statusOnly.properties["状態"] = { type: "multi_select", multi_select: [{ name: "読了" }] };
+  assert.equal(mapNotionPage(statusOnly).finishedOn, null, "状態 never marks a book read");
 });

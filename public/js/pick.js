@@ -4,14 +4,19 @@ export function filterByKind(books, kind) {
   return books.filter((book) => book.kind === kind);
 }
 
+// Read = Notion 読了日 is set (finishedOn "YYYY-MM-DD"). 状態 is not consulted.
+export function isFinished(book) {
+  return Boolean(book) && typeof book.finishedOn === "string" && book.finishedOn.length > 0;
+}
+
 export function hasFinished(books) {
-  return Array.isArray(books) && books.some((book) => Array.isArray(book.status) && book.status.includes("読了"));
+  return Array.isArray(books) && books.some(isFinished);
 }
 
 export function excludeFinished(books, enabled) {
   if (!Array.isArray(books)) return [];
   if (!enabled) return books.slice();
-  return books.filter((book) => !Array.isArray(book.status) || !book.status.includes("読了"));
+  return books.filter((book) => !isFinished(book));
 }
 
 // When more than one candidate exists, never return the current book.

@@ -1,9 +1,10 @@
-const CACHE = "hondana-static-v3";
+const CACHE = "hondana-static-v4";
 const PRECACHE = [
   "/",
   "/index.html",
   "/css/app.css",
   "/js/app.js",
+  "/js/finished.js",
   "/js/links.js",
   "/js/load.js",
   "/js/pick.js",

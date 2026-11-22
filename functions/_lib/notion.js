@@ -1,3 +1,5 @@
+import { dateOnly } from "./finished.js";
+
 function plainText(items) {
   if (!Array.isArray(items)) return "";
   return items.map((item) => {
@@ -66,5 +68,7 @@ export function mapNotionPage(page) {
     cover: coverFromPage(page),
     url: typeof workUrl?.url === "string" ? workUrl.url : "",
     adult: properties["成人向け"]?.checkbox === true,
+    // Notion 読了日: "YYYY-MM-DD" when read, null when unread.
+    finishedOn: dateOnly(properties["読了日"]?.date?.start),
   };
 }

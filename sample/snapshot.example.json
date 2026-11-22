@@ -13,7 +13,8 @@
       "volumes": "1〜3巻",
       "cover": "/placeholder.svg",
       "url": "https://example.com/sample-manga-1",
-      "adult": false
+      "adult": false,
+      "finishedOn": null
     },
     {
       "id": "sample-manga-2",
@@ -27,7 +28,8 @@
       "volumes": "全5巻",
       "cover": "/placeholder.svg",
       "url": "https://example.com/sample-manga-2",
-      "adult": false
+      "adult": false,
+      "finishedOn": "2025-12-20"
     },
     {
       "id": "sample-tech",
@@ -41,7 +43,8 @@
       "volumes": "第2版",
       "cover": "/placeholder.svg",
       "url": "",
-      "adult": false
+      "adult": false,
+      "finishedOn": null
     },
     {
       "id": "sample-ln",
@@ -55,7 +58,8 @@
       "volumes": "1〜2巻",
       "cover": "/placeholder.svg",
       "url": "https://example.com/sample-ln",
-      "adult": false
+      "adult": false,
+      "finishedOn": null
     },
     {
       "id": "sample-other",
@@ -65,11 +69,12 @@
       "genre": "エッセイ",
       "accounts": [],
       "stores": [],
-      "status": ["読了"],
+      "status": ["完結"],
       "volumes": "全1冊",
       "cover": "/placeholder.svg",
       "url": "",
-      "adult": false
+      "adult": false,
+      "finishedOn": "2025-11-03"
     },
     {
       "id": "sample-manga-r",
@@ -83,7 +88,8 @@
       "volumes": "1巻",
       "cover": "/placeholder.svg",
       "url": "https://example.com/sample-manga-r",
-      "adult": true
+      "adult": true,
+      "finishedOn": null
     }
   ]
 }
