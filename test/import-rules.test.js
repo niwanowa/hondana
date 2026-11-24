@@ -13,6 +13,10 @@ test("parses common 持っている巻 forms into volume numbers", () => {
   assert.equal(parseVolumes("第2版"), null);
   assert.equal(parseVolumes(null), null);
   assert.equal(parseVolumes("1〜999999巻"), null);
+  assert.deepEqual([...parseVolumes("1-12")].sort((a, b) => a - b), Array.from({ length: 12 }, (_, i) => i + 1));
+  assert.deepEqual([...parseVolumes("20巻")], [20]);
+  assert.deepEqual([...parseVolumes("1、2、2.5、3巻")].sort((a, b) => a - b), [1, 2, 2.5, 3]);
+  assert.equal(parseVolumes("   "), null);
 });
 
 test("volumesIncreased is true only when a new volume appears", () => {
