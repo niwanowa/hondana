@@ -26,6 +26,13 @@ test("the store link label follows the link host, then the stores", () => {
   assert.equal(storeLinkLabel({}, "https://notdmm.com.evil.example/"), "ストアで開く");
 });
 
+test("the store link label reads its stores from the config table", () => {
+  const table = [{ label: "架空書店", hostPattern: /(^|\.)books\.example$/, namePattern: /架空/ }];
+  assert.equal(storeLinkLabel({ stores: [] }, "https://shop.books.example/1", table), "架空書店で開く");
+  assert.equal(storeLinkLabel({ stores: ["架空ブックス"] }, "https://example.com/book", table), "架空書店で開く");
+  assert.equal(storeLinkLabel({ stores: ["Kindle"] }, "https://book.dmm.com/product/1/", table), "ストアで開く");
+});
+
 test("failed loads that mean an expired Access session ask for a page reload", () => {
   const headers = (type) => new Headers({ "Content-Type": type });
   assert.equal(failureKind({ status: 401, headers: headers("application/json") }), "auth");

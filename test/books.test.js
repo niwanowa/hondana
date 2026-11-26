@@ -214,7 +214,7 @@ test("returns 503 when Notion fails and no snapshot exists", async () => {
 
 test("cache keys differ by origin and data source, and hide the id", async () => {
   const prod = await notionCacheKey("https://hondana.example/api/books", "source-1");
-  const preview = await notionCacheKey("https://abc.hondana.pages.dev/api/books", "source-1");
+  const preview = await notionCacheKey("https://preview.example.pages.dev/api/books", "source-1");
   const other = await notionCacheKey("https://hondana.example/api/books", "source-2");
   assert.notEqual(prod, preview);
   assert.notEqual(prod, other);

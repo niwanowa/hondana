@@ -58,7 +58,7 @@ flowchart LR
 
 | 要素 | 役割 | リポジトリ内の場所 |
 | --- | --- | --- |
-| Pages | `public/` を静的配信。プロジェクト名は `hondana` | `wrangler.toml`（`pages_build_output_dir = "public"`）、`public/_headers` |
+| Pages | `public/` を静的配信。プロジェクト名は `<your-project>`（自分で決める） | `wrangler.toml`（`pages_build_output_dir = "public"`）、`public/_headers` |
 | Pages Functions | `GET /api/books` と `PATCH /api/books/:id`（読了日だけ）を実装 | `functions/api/books.js`、`functions/api/books/[id].js`、`functions/_lib/*.js` |
 | Workers KV | スナップショット JSON を 1 キー（`snapshot`）だけ保存。読了の記録時はその本の `finishedOn` だけ書き換える | `wrangler.toml` の `[[kv_namespaces]]`（binding `BOOKSHELF`） |
 | Cache API | Notion から読んだ結果を約5分保持 | `functions/api/books.js` |
@@ -237,6 +237,7 @@ SPA は `public/js/app.js` にまとまっています。ルーティングは�
 ### 共通
 
 - ストアへのリンク名は、リンク先のドメイン、次に `stores` から決めます。「DMMで開く」「Kindleで開く」「ストアで開く」のどれかです（`public/js/links.js`）。
+- ストアとリンク文言の対応表は `public/js/store-links.config.js` の `STORE_LINKS` です。`{ label, hostPattern, namePattern }` の配列で、上から順に見ます。リンク先のホスト（小文字）が `hostPattern` に合えばその `label` を使い、どれにも合わなければ `stores` の各値を `namePattern` で調べ、ちょうど1種類の `label` に決まったときだけ使います。決まらなければ「ストアで開く」です。ストアを足すときは行を足すだけで、`links.js` は変えません（正規表現に `g` フラグは付けない）。
 - 読み込み中とエラーの表示があります。エラーの「再読み込み」ボタンはページを再読み込みします。
 - PWA：`manifest.webmanifest`（standalone、192/512 のアイコン）、apple-touch-icon、safe-area への対応があります。ダークモードは `prefers-color-scheme` に従います。
 - Service Worker：静的ファイルだけを network-first でキャッシュします（[9. セキュリティ上の考慮](#9-セキュリティ上の考慮)）。
@@ -252,7 +253,7 @@ API が返す本（Book）の形と、Notion のプロパティとの対応で�
 | `author` | string | 作者 | rich_text | |
 | `kind` | string | 種類 | select | 漫画 / 技術書 / ラノベ / その他 |
 | `genre` | string | ジャンル | select | |
-| `accounts` | string[] | アカウント | multi_select | 例: DMM1〜, Kindle |
+| `accounts` | string[] | アカウント | multi_select | 例: アカウントA, アカウントB |
 | `stores` | string[] | ストア | multi_select | リンク名の判定にも使う |
 | `status` | string[] | 状態 | multi_select | 作品の状態。例: 未購入続刊あり, 完結（読了は入れない） |
 | `volumes` | string | 持っている巻 | rich_text | 自由記述 |
@@ -263,7 +264,7 @@ API が返す本（Book）の形と、Notion のプロパティとの対応で�
 
 - プロパティが無い、または型が違うときは、空文字・空配列・`false`・`null` にします。**select / multi_select の値は検証しません。** 未知の値でもそのまま返します。
 - スナップショットも同じ Book の形で `books` に入れます。
-- データベースのタイトルはアプリが見ません（運用例の名前は「統合本棚」）。再現手順と、必須・任意の見分け、選択肢の一覧は [SETUP-NOTION.md](SETUP-NOTION.md) にあります。
+- データベースのタイトルはアプリが見ません（運用例の名前は「本棚DB」）。再現手順と、必須・任意の見分け、選択肢の一覧は [SETUP-NOTION.md](SETUP-NOTION.md) にあります。
 
 必須と任意（コードの振る舞い）:
 
@@ -277,7 +278,7 @@ API が返す本（Book）の形と、Notion のプロパティとの対応で�
 
 - 種類: 漫画、技術書、ラノベ、その他
 - ジャンル: 少年マンガ、青年マンガ、女性マンガ、少女マンガ、ビジネス、小説・文芸、学術・語学、雑誌、雑学・エンタメ、暮らし・健康・美容
-- アカウント: DMM1〜DMM11、Kindle（自分のアカウント名でよい）
+- アカウント: アカウントA、アカウントB、…（自分のアカウント名でよい）
 - ストア: DMMブックス、Kindle（リンク文言は、URL のドメインを優先し、名前に dmm / fanza / kindle / amazon が含まれるかも見る）
 - 状態: 未購入続刊あり、完結（作品の状態だけ。読了は 読了日 で表す）
 
@@ -287,14 +288,14 @@ API が返す本（Book）の形と、Notion のプロパティとの対応で�
 
 - 秘密（Notion トークンなど）、KV namespace id、Cloudflare アカウント ID、Access の AUD とチームドメイン、実際の蔵書やスナップショット。
 - `wrangler.toml` の KV id はプレースホルダ `REPLACE_WITH_KV_NAMESPACE_ID` です。デプロイする人が自分の環境で置き換えます（置き換えたファイルはコミットしません）。アカウント ID は書きません。
-- 秘密は `wrangler pages secret put <名前> --project-name hondana` で設定します。ローカルでは `.dev.vars` を使います。
+- 秘密は `wrangler pages secret put <名前> --project-name <your-project>` で設定します。ローカルでは `.dev.vars` を使います。
 
 ### デプロイ
 
 1. Pages プロジェクトと KV namespace を用意し、`wrangler.toml` の id を手元で置き換える。
 2. `CF_ACCESS_TEAM_DOMAIN`、`CF_ACCESS_AUD`、読了を記録するなら `NOTION_TOKEN`（Pages の secret）、ライブ取得するなら `NOTION_DATA_SOURCE_ID` を設定する。
 3. Access アプリケーションを、独自ドメイン、pages.dev、プレビューのホスト名に掛ける。
-4. `npm run deploy`（`wrangler pages deploy public --project-name hondana`）。
+4. `npm run deploy`（`wrangler pages deploy public --project-name <your-project>`。`package.json` の `deploy` スクリプトのプロジェクト名は自分の名前に合わせて直す）。
 
 デプロイは自動化していません（CI はありません）。
 
