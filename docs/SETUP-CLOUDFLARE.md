@@ -137,7 +137,7 @@ CI やスクリプトから HTML / API を確認するとき、ブラウザの�
       "author": "架空 花子",
       "kind": "漫画",
       "genre": "少年マンガ",
-      "accounts": ["Kindle"],
+      "accounts": ["アカウントA"],
       "stores": ["Kindle"],
       "status": ["完結"],
       "volumes": "1〜3巻",

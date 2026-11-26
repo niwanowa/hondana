@@ -53,7 +53,7 @@
 
 `/api/books` は `Cf-Access-Jwt-Assertion` ヘッダの JWT を `https://<チームドメイン>/cdn-cgi/access/certs` の公開鍵で検証し、発行者・`aud`・有効期限を確かめます。鍵は数分だけメモリに置きます。`CF_ACCESS_TEAM_DOMAIN` か `CF_ACCESS_AUD` が無い、ヘッダが無い、署名や `aud` が合わないときは 401 です（fail closed）。サービストークンで通ったリクエストの JWT（メールが無く `common_name` を持つ）も受け付けます。
 
-Access は独自ドメインだけでなく、`hondana.pages.dev` とプレビュー（`*.hondana.pages.dev`）にもかけてください。どれか一つでも外れていると、そのホスト名からは静的ファイルが見えます（本棚の中身は JWT 検証で 401 になります）。AUD とチームドメインは値をリポジトリに書かず、secret で渡します。
+Access は独自ドメインだけでなく、`<your-project>.pages.dev` とプレビュー（`*.<your-project>.pages.dev`）にもかけてください。どれか一つでも外れていると、そのホスト名からは静的ファイルが見えます（本棚の中身は JWT 検証で 401 になります）。AUD とチームドメインは値をリポジトリに書かず、secret で渡します。
 
 `wrangler.toml` の KV id はプレースホルダ `REPLACE_WITH_KV_NAMESPACE_ID` です。自分の namespace id に置き換えてからデプロイしてください。アカウント ID はファイルに書きません。
 
@@ -62,10 +62,10 @@ Access は独自ドメインだけでなく、`hondana.pages.dev` とプレビ�
 本番の secret:
 
 ```
-npx wrangler pages secret put NOTION_TOKEN --project-name hondana
-npx wrangler pages secret put NOTION_DATA_SOURCE_ID --project-name hondana
-npx wrangler pages secret put CF_ACCESS_TEAM_DOMAIN --project-name hondana
-npx wrangler pages secret put CF_ACCESS_AUD --project-name hondana
+npx wrangler pages secret put NOTION_TOKEN --project-name <your-project>
+npx wrangler pages secret put NOTION_DATA_SOURCE_ID --project-name <your-project>
+npx wrangler pages secret put CF_ACCESS_TEAM_DOMAIN --project-name <your-project>
+npx wrangler pages secret put CF_ACCESS_AUD --project-name <your-project>
 ```
 
 本物のスナップショット JSON はコミットしないでください。リモート KV へ入れるとき:
@@ -92,13 +92,13 @@ npx wrangler kv key put --binding BOOKSHELF snapshot --path sample/snapshot.exam
 
 ## デプロイ
 
-自動ではデプロイしません。出すときは、Pages プロジェクト `hondana` と KV namespace を作り、`wrangler.toml` の id を置き換え、secret を設定してから次を実行します。
+自動ではデプロイしません。出すときは、Pages プロジェクト（以下 `<your-project>`）と KV namespace を作り、`wrangler.toml` の id を置き換え、secret を設定してから次を実行します。
 
 ```
 npm run deploy
 ```
 
-これは `wrangler pages deploy public --project-name hondana` です。誰が開けるかは Cloudflare Access で決めてください。`CF_ACCESS_TEAM_DOMAIN` と `CF_ACCESS_AUD` を入れないと `/api/books` は常に 401 です。
+これは `wrangler pages deploy public --project-name <your-project>` です。`package.json` の `deploy` スクリプトのプロジェクト名は初期値のままなので、自分の Pages プロジェクト名に合わせて直してください。誰が開けるかは Cloudflare Access で決めてください。`CF_ACCESS_TEAM_DOMAIN` と `CF_ACCESS_AUD` を入れないと `/api/books` は常に 401 です。
 
 ## テスト
 

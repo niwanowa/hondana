@@ -15,7 +15,7 @@ function basePage(overrides = {}) {
       作者: { type: "rich_text", rich_text: rich("架空 太郎") },
       種類: { type: "select", select: { name: "漫画" } },
       ジャンル: { type: "select", select: { name: "ファンタジー" } },
-      アカウント: { type: "multi_select", multi_select: [{ name: "DMM1" }, { name: "Kindle" }] },
+      アカウント: { type: "multi_select", multi_select: [{ name: "アカウントA" }, { name: "アカウントB" }] },
       ストア: { type: "multi_select", multi_select: [{ name: "DMM" }] },
       状態: { type: "multi_select", multi_select: [{ name: "未購入続刊あり" }, { name: "完結" }] },
       持っている巻: { type: "rich_text", rich_text: [{ plain_text: "1" }, { plain_text: "〜3巻" }] },
@@ -34,7 +34,7 @@ test("maps a Notion page onto the book shape", () => {
     author: "架空 太郎",
     kind: "漫画",
     genre: "ファンタジー",
-    accounts: ["DMM1", "Kindle"],
+    accounts: ["アカウントA", "アカウントB"],
     stores: ["DMM"],
     status: ["未購入続刊あり", "完結"],
     volumes: "1〜3巻",
@@ -92,12 +92,12 @@ test("drops empty multi-select names and ignores a false checkbox", () => {
   const page = basePage();
   page.properties["アカウント"] = {
     type: "multi_select",
-    multi_select: [{ name: "DMM1" }, { name: "" }, {}, { name: "Kindle" }],
+    multi_select: [{ name: "アカウントA" }, { name: "" }, {}, { name: "アカウントB" }],
   };
   page.properties["成人向け"] = { type: "checkbox", checkbox: false };
   page.properties["種類"] = { type: "select", select: null };
   const book = mapNotionPage(page);
-  assert.deepEqual(book.accounts, ["DMM1", "Kindle"]);
+  assert.deepEqual(book.accounts, ["アカウントA", "アカウントB"]);
   assert.equal(book.adult, false);
   assert.equal(book.kind, "");
 });

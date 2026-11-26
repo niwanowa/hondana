@@ -1,3 +1,5 @@
+import { STORE_LINKS } from "./store-links.config.js";
+
 const PLACEHOLDER = "/placeholder.svg";
 
 // Covers load cross-origin, so only https (or a same-origin path) is allowed.
@@ -24,31 +26,30 @@ export function safeLink(value) {
   return "";
 }
 
-function storeOfHost(host) {
-  if (/(^|\.)dmm\.(com|co\.jp)$/.test(host)) return "DMM";
-  if (/(^|\.)amazon\.[a-z.]+$/.test(host)) return "Kindle";
-  return "";
+function storeOfHost(host, table) {
+  const entry = table.find((item) => item.hostPattern.test(host));
+  return entry ? entry.label : "";
 }
 
-function storeOfName(name) {
-  if (/dmm|fanza/i.test(name)) return "DMM";
-  if (/kindle|amazon/i.test(name)) return "Kindle";
-  return "";
+function storeOfName(name, table) {
+  const entry = table.find((item) => item.namePattern.test(name));
+  return entry ? entry.label : "";
 }
 
 // The link opens one URL, so its host decides first. Otherwise the stores
-// list decides when it names exactly one known store.
-export function storeLinkLabel(book, href) {
+// list decides when it names exactly one known store. The stores come from
+// store-links.config.js; a test can pass its own table.
+export function storeLinkLabel(book, href, table = STORE_LINKS) {
   let host = "";
   try {
     host = new URL(href).hostname.toLowerCase();
   } catch {
     host = "";
   }
-  const fromHost = storeOfHost(host);
+  const fromHost = storeOfHost(host, table);
   if (fromHost) return `${fromHost}で開く`;
   const stores = Array.isArray(book?.stores) ? book.stores.filter((item) => typeof item === "string") : [];
-  const known = new Set(stores.map(storeOfName).filter(Boolean));
+  const known = new Set(stores.map((name) => storeOfName(name, table)).filter(Boolean));
   if (known.size === 1) return `${[...known][0]}で開く`;
   return "ストアで開く";
 }
