@@ -9,6 +9,7 @@ const PRECACHE = [
   "/js/load.js",
   "/js/pick.js",
   "/js/search.js",
+  "/js/store-links.config.js",
   "/placeholder.svg",
   "/manifest.webmanifest",
   "/icons/icon-192.png",

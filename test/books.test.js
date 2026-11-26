@@ -94,14 +94,14 @@ test("a snapshot holding with more volumes replaces the account and the link", a
     books: [{
       id: "work-1",
       title: "架空の作品",
-      accounts: ["DMM2", "Kindle"],
+      accounts: ["アカウントA", "アカウントB"],
       stores: ["DMMブックス", "Kindle"],
       volumes: "1〜15巻",
       url: "https://book.dmm.com/product/1/",
       cover: "https://ebook-assets.dmm.com/a.jpg",
       holdings: [
-        { account: "DMM2", volumes: "", url: "https://book.dmm.com/product/1/", cover: "https://ebook-assets.dmm.com/a.jpg", stores: ["DMMブックス"] },
-        { account: "Kindle", volumes: "1〜15巻", url: "https://www.amazon.co.jp/dp/B000TEST01", cover: "https://m.media-amazon.com/images/P/B000TEST01.01.LZZZZZZZ.jpg", stores: ["Kindle"] },
+        { account: "アカウントA", volumes: "", url: "https://book.dmm.com/product/1/", cover: "https://ebook-assets.dmm.com/a.jpg", stores: ["DMMブックス"] },
+        { account: "アカウントB", volumes: "1〜15巻", url: "https://www.amazon.co.jp/dp/B000TEST01", cover: "https://m.media-amazon.com/images/P/B000TEST01.01.LZZZZZZZ.jpg", stores: ["Kindle"] },
       ],
     }],
   };
@@ -109,7 +109,7 @@ test("a snapshot holding with more volumes replaces the account and the link", a
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.books[0].url, "https://www.amazon.co.jp/dp/B000TEST01");
-  assert.deepEqual(body.books[0].accounts, ["Kindle"]);
+  assert.deepEqual(body.books[0].accounts, ["アカウントB"]);
   assert.equal("holdings" in body.books[0], false);
 });
 
@@ -239,7 +239,7 @@ test("returns 503 when Notion fails and no snapshot exists", async () => {
 
 test("cache keys differ by origin and data source, and hide the id", async () => {
   const prod = await notionCacheKey("https://hondana.example/api/books", "source-1");
-  const preview = await notionCacheKey("https://abc.hondana.pages.dev/api/books", "source-1");
+  const preview = await notionCacheKey("https://preview.example.pages.dev/api/books", "source-1");
   const other = await notionCacheKey("https://hondana.example/api/books", "source-2");
   assert.notEqual(prod, preview);
   assert.notEqual(prod, other);

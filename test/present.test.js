@@ -15,14 +15,14 @@ test("volumeCount matches the shelf's free-text forms", () => {
 });
 
 const dmm = {
-  account: "DMM2",
+  account: "アカウントA",
   volumes: "",
   url: "https://book.dmm.com/product/1/",
   cover: "https://ebook-assets.dmm.com/a.jpg",
   stores: ["DMMブックス"],
 };
 const kindle = {
-  account: "Kindle",
+  account: "アカウントB",
   volumes: "1〜15巻",
   url: "https://www.amazon.co.jp/dp/B000TEST01",
   cover: "https://m.media-amazon.com/images/P/B000TEST01.01.LZZZZZZZ.jpg",
@@ -33,7 +33,7 @@ function merged(holdings, extra = {}) {
   return {
     id: "work-1",
     title: "架空の作品",
-    accounts: ["DMM2", "Kindle"],
+    accounts: ["アカウントA", "アカウントB"],
     stores: ["DMMブックス", "Kindle"],
     volumes: "1〜15巻",
     url: dmm.url,
@@ -46,7 +46,7 @@ function merged(holdings, extra = {}) {
 
 test("a known volume list beats a blank holding, and the link follows it", () => {
   const book = presentBook(merged([dmm, kindle]));
-  assert.deepEqual(book.accounts, ["Kindle"]);
+  assert.deepEqual(book.accounts, ["アカウントB"]);
   assert.equal(book.volumes, "1〜15巻");
   assert.equal(book.url, kindle.url);
   assert.equal(book.cover, kindle.cover);
@@ -61,7 +61,7 @@ test("a single volume number still beats a blank account", () => {
     dmm,
     { ...kindle, volumes: "20巻", url: "https://www.amazon.co.jp/dp/B000TEST20" },
   ]));
-  assert.deepEqual(book.accounts, ["Kindle"]);
+  assert.deepEqual(book.accounts, ["アカウントB"]);
   assert.equal(book.volumes, "20巻");
   assert.equal(book.url, "https://www.amazon.co.jp/dp/B000TEST20");
 });
@@ -70,27 +70,27 @@ test("equal readable counts keep every tied account and the current link", () =>
   const other = { ...kindle, volumes: "1〜3巻", url: "https://www.amazon.co.jp/dp/B000TIE001" };
   const dmmTied = { ...dmm, volumes: "1-3" };
   const book = presentBook(merged([dmmTied, other], { volumes: "1〜3巻", url: dmm.url }));
-  assert.deepEqual(book.accounts, ["DMM2", "Kindle"]);
+  assert.deepEqual(book.accounts, ["アカウントA", "アカウントB"]);
   assert.equal(book.url, dmm.url);
   assert.equal(book.volumes, "1-3");
 });
 
 test("two unreadable holdings leave the row as it is", () => {
   const book = presentBook(merged([
-    { ...dmm, account: "DMM1" },
-    { ...dmm, account: "DMM8", url: "https://book.dmm.com/product/2/" },
+    { ...dmm, account: "アカウントC" },
+    { ...dmm, account: "アカウントD", url: "https://book.dmm.com/product/2/" },
   ], {
-    accounts: ["DMM1", "DMM8"],
+    accounts: ["アカウントC", "アカウントD"],
     stores: ["DMMブックス"],
     volumes: "",
     url: "https://book.dmm.com/product/1/",
   }));
-  assert.deepEqual(book.accounts, ["DMM1", "DMM8"]);
+  assert.deepEqual(book.accounts, ["アカウントC", "アカウントD"]);
   assert.equal(book.url, "https://book.dmm.com/product/1/");
   assert.equal(book.volumes, "");
 });
 
 test("a row without holdings is unchanged", () => {
-  const book = { id: "only", accounts: ["Kindle"], volumes: "1巻", url: "https://www.amazon.co.jp/dp/B000ONLY01" };
+  const book = { id: "only", accounts: ["アカウントB"], volumes: "1巻", url: "https://www.amazon.co.jp/dp/B000ONLY01" };
   assert.deepEqual(presentBook(book), book);
 });
