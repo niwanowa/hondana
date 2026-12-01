@@ -1,0 +1,25 @@
+# 呼び出し側の例（SPEC 5.4）。使うリポジトリの .github/workflows/pr-quiz.yml に置く。
+# - シークレットは継承（inherit）させない。渡すのはこの2つだけ（呼び出し元リポジトリ自身のシークレット）
+# - @v1 の代わりに @<40桁のコミットSHA> でピンしてもよい（SPEC 12.4）
+name: pr-quiz
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  statuses: write
+
+jobs:
+  quiz:
+    uses: niwanowa/pr-quiz/.github/workflows/quiz.yml@v1
+    with:
+      model: gemini-4-hydrogen
+    secrets:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}   # 呼び出し元リポジトリ自身のシークレット
+      QUIZ_STORE_KEY: ${{ secrets.QUIZ_STORE_KEY }}
