@@ -1,4 +1,5 @@
-import { excludeFinished, filterByKind, hasFinished, pickDifferent } from "./pick.js";
+import { excludeFinished, filterByKind, hasFinished, isFinished, pickDifferent } from "./pick.js";
+import { formatFinishedOn, saveFinishedOn, todayInTokyo, withFinishedOn } from "./finished.js";
 import { failureKind } from "./load.js";
 import { safeImageSrc, safeLink, storeLinkLabel } from "./links.js";
 import { matchesQuery } from "./search.js";
@@ -96,6 +97,9 @@ async function loadBooks() {
       headers: { Accept: "application/json" },
       redirect: "manual",
       credentials: "same-origin",
+      // Revalidate, so a reload right after marking a book read never shows
+      // the browser's older copy.
+      cache: "no-cache",
     });
     if (failureKind(response) === "auth") {
       state.authExpired = true;
@@ -272,6 +276,7 @@ function renderCard(book) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "card";
+  button.dataset.id = book.id;
   const cover = document.createElement("div");
   cover.className = "cover";
   cover.append(coverImage(book, { lazy: true, labeled: false }));
@@ -280,6 +285,12 @@ function renderCard(book) {
     badge.className = "badge";
     badge.textContent = "成人向け";
     cover.append(badge);
+  }
+  if (isFinished(book)) {
+    const read = document.createElement("span");
+    read.className = "badge read";
+    read.textContent = "読了";
+    cover.append(read);
   }
   const title = document.createElement("p");
   title.className = "card-title";
@@ -454,10 +465,113 @@ function openDetail(id) {
 
 function closeDetail() {
   if (!state.detailId) return;
+  const id = state.detailId;
   state.detailId = null;
   renderSheet();
-  if (lastFocused && typeof lastFocused.focus === "function") lastFocused.focus();
+  // Saving 読了 redraws the shelf, which replaces the card that opened the sheet.
+  let target = lastFocused;
+  if (target && !target.isConnected) {
+    target = [...document.querySelectorAll(".card")].find((card) => card.dataset.id === id) || null;
+  }
+  if (target && typeof target.focus === "function") target.focus();
   lastFocused = null;
+}
+
+// After a successful save: update the in-memory books and every view that
+// depends on finishedOn, without reloading the shelf.
+function applyFinishedOn(id, finishedOn) {
+  state.books = withFinishedOn(state.books, id, finishedOn);
+  if (state.status !== "ready") return;
+  if (builtView === "shelf") {
+    updateShelf();
+  } else if (builtView === "next") {
+    const before = state.currentId;
+    ensureCurrentPick();
+    state.animatePick = state.currentId !== before;
+    updateNext();
+  }
+}
+
+// The 読了日 row of the detail sheet. Unread: 「読了にする」 records today (Japan
+// time). Read: the date can be changed, or cleared with 「読了を取り消す」.
+function finishedField(book, message = "") {
+  const wrap = document.createElement("div");
+  wrap.className = "finished";
+  const controls = document.createElement("div");
+  controls.className = "finished-row";
+  const note = document.createElement("p");
+  note.className = "finished-note";
+  note.setAttribute("role", "status");
+  note.textContent = message;
+  wrap.append(controls, note);
+  const row = field("読了日", wrap);
+  const current = isFinished(book) ? book.finishedOn : null;
+  let input = null;
+
+  async function save(value, done) {
+    const inputs = [...controls.querySelectorAll("button, input")];
+    for (const item of inputs) item.disabled = true;
+    note.classList.remove("error");
+    note.textContent = "保存中…";
+    const result = await saveFinishedOn(book.id, value);
+    if (!result.ok) {
+      for (const item of inputs) item.disabled = false;
+      if (input) input.value = current;
+      note.classList.add("error");
+      note.textContent = result.message;
+      return;
+    }
+    applyFinishedOn(book.id, result.finishedOn);
+    if (!row.isConnected) return;
+    const updated = state.books.find((item) => item.id === book.id) || { ...book, finishedOn: result.finishedOn };
+    const replacement = finishedField(updated, done);
+    row.replaceWith(replacement);
+    replacement.querySelector("input, button")?.focus();
+  }
+
+  if (!current) {
+    const label = document.createElement("span");
+    label.className = "finished-state";
+    label.textContent = "未読";
+    const mark = document.createElement("button");
+    mark.type = "button";
+    mark.className = "primary compact";
+    mark.textContent = "読了にする";
+    mark.addEventListener("click", () => save(todayInTokyo(), "読了にしました"));
+    controls.append(label, mark);
+    return row;
+  }
+
+  input = document.createElement("input");
+  input.type = "date";
+  input.className = "date-input";
+  input.value = current;
+  input.max = todayInTokyo();
+  input.required = true;
+  input.setAttribute("aria-label", "読了日");
+  input.title = formatFinishedOn(current);
+  input.addEventListener("change", () => {
+    const value = input.value;
+    // An emptied or unchanged field is not a save; clearing uses the button.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value === current) {
+      input.value = current;
+      return;
+    }
+    if (value > input.max) {
+      input.value = current;
+      note.classList.add("error");
+      note.textContent = "未来の日付は選べません。";
+      return;
+    }
+    save(value, "読了日を変更しました");
+  });
+  const undo = document.createElement("button");
+  undo.type = "button";
+  undo.className = "secondary";
+  undo.textContent = "読了を取り消す";
+  undo.addEventListener("click", () => save(null, "読了を取り消しました"));
+  controls.append(input, undo);
+  return row;
 }
 
 function removeSheet() {
@@ -521,6 +635,7 @@ function renderSheet() {
     field("アカウント", accounts.length ? chipRow(accounts) : plainValue("—")),
     field("状態", statuses.length ? chipRow(statuses) : plainValue("—")),
     field("持っている巻", plainValue(text(book.volumes))),
+    finishedField(book),
   );
   if (book.adult) {
     const adult = document.createElement("p");

@@ -1,28 +1,22 @@
 import { verifyAccessRequest } from "../_lib/access.js";
 import { mapNotionPage } from "../_lib/notion.js";
+import {
+  NOTION_TIMEOUT_MS,
+  NOTION_VERSION,
+  NO_STORE,
+  json,
+  localBypass,
+  notionCacheKey,
+  notionErrorCode,
+  unauthorized,
+} from "../_lib/http.js";
 
-const NOTION_VERSION = "2025-09-03";
-const NOTION_TIMEOUT_MS = 10000;
+export { notionCacheKey };
+
 const CLIENT_CACHE = "private, max-age=60";
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-function json(body, status, cacheControl) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": cacheControl,
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
-}
 
 function unavailable() {
-  return json({ error: "本棚データを取得できませんでした" }, 503, "private, no-store");
-}
-
-function unauthorized() {
-  return json({ error: "ログインが必要です" }, 401, "private, no-store");
+  return json({ error: "本棚データを取得できませんでした" }, 503, NO_STORE);
 }
 
 async function readSnapshot(env) {
@@ -67,9 +61,7 @@ async function queryNotion(token, dataSourceId) {
       },
     );
     if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      const code = typeof body?.code === "string" ? body.code.replace(/[^a-z_]/gi, "").slice(0, 40) : "unknown";
-      throw new NotionError(response.status, code);
+      throw new NotionError(response.status, await notionErrorCode(response));
     }
     const data = await response.json();
     for (const page of data.results || []) {
@@ -88,19 +80,6 @@ function logNotionFailure(error) {
     const name = error && typeof error.name === "string" ? error.name : "Error";
     console.error(`notion: query failed status=none code=${name}`);
   }
-}
-
-async function sha256Hex(value) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-// The key carries the request origin and a hash of the data source id, so
-// production and preview deployments never share an entry.
-export async function notionCacheKey(requestUrl, dataSourceId) {
-  const origin = new URL(requestUrl).origin;
-  const hash = await sha256Hex(String(dataSourceId));
-  return `${origin}/__hondana-cache/notion-books/${hash}`;
 }
 
 function snapshotResponse(snapshot) {
@@ -156,17 +135,6 @@ async function notionResponse(request, env, token, dataSourceId) {
     // Returning fresh data matters more than caching it.
   }
   return json({ generatedAt, source: "notion", books }, 200, CLIENT_CACHE);
-}
-
-// Local `wrangler pages dev` has no Access in front of it. The bypass needs an
-// explicit flag and a loopback hostname, so a deployed site cannot use it.
-function localBypass(request, env) {
-  if (env?.HONDANA_LOCAL_DEV_NO_ACCESS !== "1") return false;
-  try {
-    return LOCAL_HOSTS.has(new URL(request.url).hostname);
-  } catch {
-    return false;
-  }
 }
 
 export async function onRequestGet(context) {

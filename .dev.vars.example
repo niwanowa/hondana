@@ -1,10 +1,12 @@
+# Required for PATCH /api/books/:id (recording 読了日). Also used for live reads.
 NOTION_TOKEN=paste_your_notion_integration_token
+# Only for live reads of the whole shelf. Leave unset to read the KV snapshot.
 NOTION_DATA_SOURCE_ID=paste_your_notion_data_source_id
 
 # Cloudflare Access. Team domain without https://, e.g. your-team.cloudflareaccess.com
 CF_ACCESS_TEAM_DOMAIN=your-team.cloudflareaccess.com
 CF_ACCESS_AUD=paste_your_access_application_aud
 
-# Local only: lets /api/books skip the Access check on localhost / 127.0.0.1.
+# Local only: lets /api/books and /api/books/:id skip the Access check on localhost / 127.0.0.1.
 # Ignored on any other hostname. Never set this as a production secret.
 HONDANA_LOCAL_DEV_NO_ACCESS=1
