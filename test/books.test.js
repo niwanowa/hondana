@@ -88,6 +88,31 @@ test("reads a KV snapshot when Notion is not configured", async () => {
   });
 });
 
+test("a snapshot holding with more volumes replaces the account and the link", async () => {
+  const richer = {
+    generatedAt: snapshot.generatedAt,
+    books: [{
+      id: "work-1",
+      title: "架空の作品",
+      accounts: ["アカウントA", "アカウントB"],
+      stores: ["DMMブックス", "Kindle"],
+      volumes: "1〜15巻",
+      url: "https://book.dmm.com/product/1/",
+      cover: "https://ebook-assets.dmm.com/a.jpg",
+      holdings: [
+        { account: "アカウントA", volumes: "", url: "https://book.dmm.com/product/1/", cover: "https://ebook-assets.dmm.com/a.jpg", stores: ["DMMブックス"] },
+        { account: "アカウントB", volumes: "1〜15巻", url: "https://www.amazon.co.jp/dp/B000TEST01", cover: "https://m.media-amazon.com/images/P/B000TEST01.01.LZZZZZZZ.jpg", stores: ["Kindle"] },
+      ],
+    }],
+  };
+  const response = await call({ BOOKSHELF: kv(richer) });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.books[0].url, "https://www.amazon.co.jp/dp/B000TEST01");
+  assert.deepEqual(body.books[0].accounts, ["アカウントB"]);
+  assert.equal("holdings" in body.books[0], false);
+});
+
 test("returns 503 when no snapshot is stored", async () => {
   const response = await call({ BOOKSHELF: kv(null) });
   assert.equal(response.status, 503);

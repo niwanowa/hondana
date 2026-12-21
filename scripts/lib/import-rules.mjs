@@ -9,41 +9,12 @@
 //
 // 持っている巻 is free text, so the comparison is conservative: if either side
 // cannot be read as volume numbers, nothing is cleared (losing a real 読了日 is
-// worse than leaving one in place).
+// worse than leaving one in place). The reader lives in one place so the shelf
+// display counts volumes the same way.
 
-const RANGE = /(\d+)\s*[〜~\-‐–—ー]\s*(\d+)/g;
-const ALL = /全\s*(\d+)\s*(?:巻|冊)/g;
-// Numbers that are editions, years, dates or printings, not volumes.
-const NOT_VOLUME = /\d+\s*(?:版|年|月|日|刷)/g;
-const MAX_VOLUME = 9999;
-const MAX_RANGE = 2000;
+import { parseVolumes } from "../../functions/_lib/volumes.js";
 
-function addRange(set, low, high) {
-  if (!Number.isInteger(low) || !Number.isInteger(high)) return;
-  if (low < 0 || high > MAX_VOLUME || high < low || high - low > MAX_RANGE) return;
-  for (let volume = low; volume <= high; volume += 1) set.add(volume);
-}
-
-// "1〜3巻、5巻" → Set {1, 2, 3, 5}; "全5巻" → Set {1..5}. Returns null when the
-// text holds no volume numbers at all (blank, "上巻", "第2版" …).
-export function parseVolumes(text) {
-  if (typeof text !== "string") return null;
-  let rest = text.normalize("NFKC").replace(NOT_VOLUME, " ");
-  const volumes = new Set();
-  rest = rest.replace(ALL, (_, count) => {
-    addRange(volumes, 1, Number(count));
-    return " ";
-  });
-  rest = rest.replace(RANGE, (_, low, high) => {
-    addRange(volumes, Number(low), Number(high));
-    return " ";
-  });
-  for (const match of rest.matchAll(/\d+/g)) {
-    const volume = Number(match[0]);
-    if (volume <= MAX_VOLUME) volumes.add(volume);
-  }
-  return volumes.size > 0 ? volumes : null;
-}
+export { parseVolumes };
 
 // True when `next` owns a volume that `previous` did not.
 export function volumesIncreased(previous, next) {

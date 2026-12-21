@@ -1,5 +1,6 @@
 import { verifyAccessRequest } from "../_lib/access.js";
 import { mapNotionPage } from "../_lib/notion.js";
+import { presentBooks } from "../_lib/present.js";
 import {
   NOTION_TIMEOUT_MS,
   NOTION_VERSION,
@@ -84,7 +85,7 @@ function logNotionFailure(error) {
 
 function snapshotResponse(snapshot) {
   return json(
-    { generatedAt: snapshot.generatedAt, source: "snapshot", books: snapshot.books },
+    { generatedAt: snapshot.generatedAt, source: "snapshot", books: presentBooks(snapshot.books) },
     200,
     CLIENT_CACHE,
   );
@@ -100,7 +101,7 @@ async function notionResponse(request, env, token, dataSourceId) {
       const payload = await cached.json();
       if (payload && Array.isArray(payload.books)) {
         return json(
-          { generatedAt: payload.generatedAt, source: "notion", books: payload.books },
+          { generatedAt: payload.generatedAt, source: "notion", books: presentBooks(payload.books) },
           200,
           CLIENT_CACHE,
         );
@@ -134,7 +135,7 @@ async function notionResponse(request, env, token, dataSourceId) {
   } catch {
     // Returning fresh data matters more than caching it.
   }
-  return json({ generatedAt, source: "notion", books }, 200, CLIENT_CACHE);
+  return json({ generatedAt, source: "notion", books: presentBooks(books) }, 200, CLIENT_CACHE);
 }
 
 export async function onRequestGet(context) {
