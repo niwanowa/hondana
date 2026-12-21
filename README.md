@@ -104,7 +104,7 @@ npx wrangler kv key put --binding BOOKSHELF snapshot --path sample/snapshot.exam
 
 本番は手動デプロイです。Pages プロジェクトは Git と連携しておらず、CI からもデプロイしません。KV バインディングと環境変数はダッシュボードで設定済みのものを使い、デプロイでは変えません。
 
-認証は、環境変数 `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を渡します。トークンに要る権限は **Cloudflare Pages: 編集** と **アカウント設定: 読み取り** です。
+認証は、環境変数 `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を渡します。トークンの権限は **Cloudflare Pages: 編集** と **アカウント設定: 読み取り** を想定しています（後者が必要かどうかは未確認）。
 
 ```
 npm ci
@@ -117,18 +117,21 @@ npm run check:prod       # デプロイ後の確認
 
 1. `git fetch origin main` のあと、作業ツリーに未コミットの変更（追跡していないファイルも含む）があるか、HEAD が `origin/main` と違えば止まる。
 2. `node --test`（`npm test` と同じ）が通らなければ止まる。
-3. 今の本番のデプロイ（戻し先）の ID とコミットを表示する。そのコミットが `origin/main` に含まれていなければ、上書きで変更が消えるおそれがあるので止まる。
+3. Pages の本番ブランチが `main` でなければ止まる。今の本番のデプロイ（戻し先）の ID とコミットを表示し、そのコミットが `origin/main` に含まれていない、記録されていない、または未コミットの変更を含むときは、上書きで変更が消えるおそれがあるので止まる。
 4. そのコミットの `public/`・`functions/`・`package.json` だけを、リポジトリ外の一時フォルダに書き出す。`wrangler.toml` は書き出さない（一時フォルダより上に wrangler の設定ファイルがあっても止まる）。
-5. 一時フォルダで `wrangler pages deploy public --project-name hondana --branch main --commit-hash <SHA> --commit-message <件名> --commit-dirty=false` を実行する。
-6. 新しい本番のデプロイと、戻すときのコマンドを表示し、一時フォルダを消す。
+5. 一時フォルダで `wrangler pages deploy public --project-name hondana --branch main --commit-hash <SHA> --commit-message=<件名> --commit-dirty=false` を実行する。
+6. 戻すときのコマンドと新しい本番のデプロイを表示し、一時フォルダを消す。本番がそのコミットになったことを確かめられなければ、終了コード 1 で終わる。
 
-`npm run deploy:dry-run` は 1〜4 まで同じように進み、5 のコマンドを表示するだけで上げません。認証情報が無くても動き、そのときは 3 を飛ばします。
+`npm run deploy:dry-run` は 1〜4 まで同じように進み、5 のコマンドを表示するだけで上げません。認証情報が無くても動き、そのときは 3 を飛ばします。`npm run deploy --dry-run` のように書いても、上げずに dry-run になります。知らないオプションや余分な引数があれば止まります。
+
+今の本番のコミットが記録されていないとき（初めてのデプロイも含む）に、確かめたうえで続けるには `npm run deploy -- --allow-unknown-production` を使います。
 
 `wrangler.toml` を使わないのは、本番の KV と環境変数をダッシュボードで管理しているためです。リポジトリ直下で `wrangler pages deploy` を直接実行すると、`wrangler.toml` のプレースホルダの KV id が使われ、`wrangler.toml` に無い `CF_ACCESS_*` などの変数も外れるおそれがあります（コードと Wrangler の説明からの見立てで、試してはいません）。直接実行しないでください。
 
 `npm run check:prod`（`scripts/check-prod.mjs`、読み取りだけ）は次を確かめます。
 
-- 今の production デプロイが成功していて、コミットが `origin/main` の先端と同じ
+- 今の production デプロイが成功していて、コミットが `origin/main` の先端と同じで、未コミットの変更を含まない
+- 本番の設定と今の本番デプロイの両方に、仮の値でない `BOOKSHELF` と、`CF_ACCESS_TEAM_DOMAIN`・`CF_ACCESS_AUD` がある（値は表示しない）
 - 未認証の `/` と `/api/books` が、本番のホスト名でもデプロイ固有の URL でも、Access のログインへ回される
 
 ### 戻し方

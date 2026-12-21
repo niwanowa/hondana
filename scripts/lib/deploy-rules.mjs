@@ -43,7 +43,7 @@ export function parseLsTree(output) {
     if (type !== "blob" || (mode !== "100644" && mode !== "100755")) {
       throw new Error(`通常のファイルではないものは書き出しません: ${path} (${mode} ${type})`);
     }
-    if (path.split("/").some((part) => part === ".." || part === "" || part === ".")) {
+    if (/[\\:]/.test(path) || path.split("/").some((part) => part === ".." || part === "" || part === ".")) {
       throw new Error(`書き出せないパスです: ${path}`);
     }
     files.push({ path, object });
@@ -56,9 +56,10 @@ export function missingDeployPaths(files, paths = DEPLOY_PATHS) {
   return paths.filter((p) => !files.some((f) => f.path === p || f.path.startsWith(`${p}/`)));
 }
 
-const CONFIG_NAMES = ["wrangler.toml", "wrangler.json", "wrangler.jsonc"];
+// The last one is wrangler's redirect file, which points at another config.
+const CONFIG_NAMES = ["wrangler.toml", "wrangler.json", "wrangler.jsonc", join(".wrangler", "deploy", "config.json")];
 
-// Wrangler looks for its config in the working directory and every parent.
+// Wrangler looks for these in the working directory and every parent.
 // Returns the first config file found from dir upward, or null.
 export function findWranglerConfig(dir, exists = existsSync) {
   let current = resolve(dir);
@@ -80,7 +81,8 @@ export function deployArgs({ wranglerJs, sha, message, project = PROJECT_NAME, b
     "--project-name", project,
     "--branch", branch,
     "--commit-hash", sha,
-    "--commit-message", String(message ?? "").split(/\r?\n/)[0] || sha,
+    // One argument, so a subject starting with "-" is not read as an option.
+    `--commit-message=${String(message ?? "").split(/\r?\n/)[0] || sha}`,
     "--commit-dirty=false",
   ];
 }
@@ -117,23 +119,58 @@ export function deploymentCommit(d) {
   return d?.deployment_trigger?.metadata?.commit_hash ?? null;
 }
 
+// Same condition wrangler uses: an earlier stage may also say "success".
+export function isDeployed(d) {
+  return d?.latest_stage?.name === "deploy" && d?.latest_stage?.status === "success";
+}
+
+// True when the live version cannot be traced to a commit, so overwriting it
+// could lose changes that are not in main.
+export function isUntraceable(d) {
+  return !deploymentCommit(d) || d.deployment_trigger.metadata.commit_dirty === true;
+}
+
+// Checks the settings of a project environment or a deployment. Returns
+// [ok, label] pairs; labels never contain a value.
+export function settingsChecks(settings, where) {
+  const kv = settings?.kv_namespaces?.BOOKSHELF?.namespace_id;
+  const checks = [[/^[0-9a-f]{32}$/.test(kv ?? ""), `${where}に KV バインディング BOOKSHELF があり、仮の値ではない`]];
+  for (const name of ["CF_ACCESS_TEAM_DOMAIN", "CF_ACCESS_AUD"]) {
+    const item = settings?.env_vars?.[name];
+    // The API returns secrets with an empty value, so only their presence counts.
+    checks.push([Boolean(item && (item.type === "secret_text" || item.value)), `${where}に ${name} がある`]);
+  }
+  return checks;
+}
+
 // Rollback target must be an existing, successful production deployment that
 // is not already live.
 export function rollbackProblems(target, current) {
   const problems = [];
   if (!target) return ["そのデプロイが見つかりません。"];
   if (target.environment !== "production") problems.push(`production のデプロイではありません（${target.environment}）。`);
-  if (target.latest_stage?.status !== "success") problems.push(`成功したデプロイではありません（${target.latest_stage?.name} ${target.latest_stage?.status}）。`);
+  if (!isDeployed(target)) problems.push(`成功したデプロイではありません（${target.latest_stage?.name} ${target.latest_stage?.status}）。`);
   if (current && current.id === target.id) problems.push("そのデプロイはすでに本番です。");
   return problems;
 }
 
-export function parseFlags(argv) {
+// Anything not listed stops the script: a mistyped --dry-run must never turn
+// into a real deploy.
+export function parseArgs(argv, { allowed = [], maxPositional = 0 } = {}) {
   const flags = new Set();
   const positional = [];
   for (const arg of argv) {
-    if (arg.startsWith("--")) flags.add(arg.slice(2));
+    if (allowed.some((name) => arg === `--${name}`)) flags.add(arg.slice(2));
+    else if (arg.startsWith("-")) throw new Error(`知らないオプションです: ${arg}`);
     else positional.push(arg);
   }
+  if (positional.length > maxPositional) throw new Error(`余分な引数です: ${positional.slice(maxPositional).join(" ")}`);
   return { flags, positional };
+}
+
+// `npm run deploy --dry-run` (without the extra --) never reaches argv: npm
+// keeps the option and only sets npm_config_dry_run. A typo such as --dryrun
+// becomes npm_config_dryrun, so every name containing "dry" counts.
+export function npmDryRun(env) {
+  return Object.entries(env).some(([key, value]) => /^npm_config_.*dry/i.test(key) && value && value !== "false");
 }

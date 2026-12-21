@@ -316,8 +316,8 @@ API が返す本（Book）の形と、Notion のプロパティとの対応で�
 1. Pages プロジェクトと KV namespace を用意し、ダッシュボードで `BOOKSHELF` バインディングと互換日を Production / Preview に付ける。
 2. `CF_ACCESS_TEAM_DOMAIN`、`CF_ACCESS_AUD`、読了を記録するなら `NOTION_TOKEN`（Pages の secret）、ライブ取得するなら `NOTION_DATA_SOURCE_ID` を設定する。
 3. Access アプリケーションを、独自ドメイン、pages.dev、プレビューのホスト名に掛ける。
-4. 環境変数 `CLOUDFLARE_API_TOKEN`（Cloudflare Pages: 編集、アカウント設定: 読み取り）と `CLOUDFLARE_ACCOUNT_ID` を渡し、`origin/main` の先端で `npm run deploy`。
-5. `npm run check:prod` で、本番のコミットと Access のリダイレクトを確かめる。
+4. 環境変数 `CLOUDFLARE_API_TOKEN`（権限は Cloudflare Pages: 編集 と アカウント設定: 読み取り を想定。後者が必要かどうかは未確認）と `CLOUDFLARE_ACCOUNT_ID` を渡し、`origin/main` の先端で `npm run deploy`。
+5. `npm run check:prod` で、本番のコミット、KV と `CF_ACCESS_*` の有無、Access のリダイレクトを確かめる。
 
 `npm run deploy` は、未コミットの変更や HEAD と `origin/main` の不一致、テストの失敗で止まります。コミットの `public/`・`functions/`・`package.json` だけを一時フォルダに書き出し、`wrangler.toml` なしでデプロイするので、ダッシュボードの設定はそのまま使われます。デプロイ前に今の本番のデプロイ ID（戻し先）を表示し、`npm run rollback -- <ID> --yes` で戻せます。手順の詳細は [SETUP-CLOUDFLARE.md の 6 節](SETUP-CLOUDFLARE.md#6-デプロイ) にあります。
 

@@ -6,15 +6,12 @@
 //
 // The deployment id is never guessed: without one, nothing changes.
 // Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the environment.
-import { describeDeployment, isDeploymentId, parseFlags, rollbackProblems } from "./lib/deploy-rules.mjs";
+import { deploymentCommit, describeDeployment, isDeploymentId, npmDryRun, parseArgs, rollbackProblems } from "./lib/deploy-rules.mjs";
 import { credentials, getDeployment, getProject, listProductionDeployments, reportStop, rollbackTo } from "./lib/ops.mjs";
 
-const { flags, positional } = parseFlags(process.argv.slice(2));
-
 try {
-  const unknown = [...flags].filter((f) => f !== "yes");
-  if (unknown.length) throw new Error(`知らないオプションです: ${unknown.map((f) => `--${f}`).join(" ")}`);
-  if (positional.length > 1) throw new Error("デプロイ ID は 1 つだけ指定してください。");
+  const { flags, positional } = parseArgs(process.argv.slice(2), { allowed: ["yes"], maxPositional: 1 });
+  if (flags.has("yes") && npmDryRun(process.env)) throw new Error("--dry-run と --yes が両方付いています。本番は変えていません。");
   const creds = credentials();
   if (!creds) throw new Error("環境変数 CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID を渡してください。");
 
@@ -40,7 +37,10 @@ try {
       console.log(`ロールバックを依頼しました: ${describeDeployment(result)}`);
       const now = (await getProject(creds)).canonical_deployment;
       console.log(`今の本番: ${describeDeployment(now)}`);
-      console.log("次に: npm run check:prod（本番のコミットが origin/main と違うので、コミットの確認は NG になります）");
+      if (now?.id !== id && (!deploymentCommit(target) || deploymentCommit(now) !== deploymentCommit(target))) {
+        throw new Error("依頼は受け付けられましたが、本番が戻し先になったことを確かめられません。ダッシュボードで確かめてください。");
+      }
+      console.log("次に: npm run check:prod（戻し先のコミットが origin/main の先端と違うときは、コミットの確認が NG になります）");
     }
   }
 } catch (error) {

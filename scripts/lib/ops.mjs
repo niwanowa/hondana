@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PROJECT_NAME } from "./deploy-rules.mjs";
+import { PROJECT_NAME, PRODUCTION_BRANCH, REMOTE_REF } from "./deploy-rules.mjs";
 
 // Side-effecting helpers for the deploy scripts: git, wrangler and the
 // Cloudflare API. Credentials come only from the environment.
@@ -25,6 +25,12 @@ export function git(args, { raw = false, allowFail = false } = {}) {
     throw new Error(`git ${args[0]} に失敗しました: ${detail}`);
   }
   return raw ? result.stdout : result.stdout.trim();
+}
+
+// Updates origin/main even in a clone whose refspec does not include main.
+export function fetchMain() {
+  git(["fetch", "--quiet", "origin", `+refs/heads/${PRODUCTION_BRANCH}:refs/remotes/${REMOTE_REF}`]);
+  return git(["rev-parse", "--verify", `refs/remotes/${REMOTE_REF}^{commit}`]);
 }
 
 export function localWrangler() {

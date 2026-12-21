@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import {
   deployArgs, describeDeployment, findWranglerConfig, gitStateProblems, isAccessLoginRedirect,
-  isDeploymentId, missingDeployPaths, parseFlags, parseLsTree, rollbackProblems,
+  isDeploymentId, isUntraceable, missingDeployPaths, npmDryRun, parseArgs, parseLsTree, rollbackProblems, settingsChecks,
 } from "../scripts/lib/deploy-rules.mjs";
 
 const A = "a".repeat(40);
@@ -50,6 +50,8 @@ test("symlinks, submodules and odd paths are refused", () => {
   assert.throws(() => parseLsTree(`120000 blob ${A}\tpublic/link\x00`), /通常のファイルではない/);
   assert.throws(() => parseLsTree(`160000 commit ${A}\tpublic/sub\x00`), /通常のファイルではない/);
   assert.throws(() => parseLsTree(`100644 blob ${A}\tpublic/../x\x00`), /書き出せないパス/);
+  assert.throws(() => parseLsTree(`100644 blob ${A}\tpublic/..\\..\\x\x00`), /書き出せないパス/);
+  assert.throws(() => parseLsTree(`100644 blob ${A}\tpublic/C:x\x00`), /書き出せないパス/);
 });
 
 test("every deploy path must be in the commit", () => {
@@ -67,6 +69,8 @@ test("finds a wrangler config in the folder or any parent", () => {
   assert.equal(findWranglerConfig(dir, (p) => p === parentToml), parentToml);
   const ownJson = join(dir, "wrangler.jsonc");
   assert.equal(findWranglerConfig(dir, (p) => p === ownJson || p === parentToml), ownJson);
+  const redirect = join(root, ".wrangler", "deploy", "config.json");
+  assert.equal(findWranglerConfig(dir, (p) => p === redirect), redirect);
 });
 
 test("deploy arguments pin project, branch and commit", () => {
@@ -74,7 +78,7 @@ test("deploy arguments pin project, branch and commit", () => {
   assert.deepEqual(args, [
     "/w/wrangler.js", "pages", "deploy", "public",
     "--project-name", "hondana", "--branch", "main",
-    "--commit-hash", A, "--commit-message", "Merge pull request #9", "--commit-dirty=false",
+    "--commit-hash", A, "--commit-message=Merge pull request #9", "--commit-dirty=false",
   ]);
   assert.throws(() => deployArgs({ wranglerJs: "w", sha: "abc1234", message: "x" }), /SHA/);
 });
@@ -112,6 +116,7 @@ test("rollback needs a successful production deployment that is not live", () =>
   assert.deepEqual(rollbackProblems(null, current), ["そのデプロイが見つかりません。"]);
   assert.match(rollbackProblems(deployment({ environment: "preview" }), current)[0], /production のデプロイではありません/);
   assert.match(rollbackProblems(deployment({ latest_stage: { name: "deploy", status: "failure" } }), current)[0], /成功したデプロイではありません/);
+  assert.match(rollbackProblems(deployment({ latest_stage: { name: "build", status: "success" } }), current)[0], /成功したデプロイではありません/);
   assert.match(rollbackProblems(deployment(), deployment())[0], /すでに本番/);
 });
 
@@ -121,8 +126,35 @@ test("deployments are described without secrets", () => {
   assert.equal(describeDeployment(null), "（なし）");
 });
 
-test("flags and positional arguments are separated", () => {
-  const { flags, positional } = parseFlags([ID, "--yes"]);
+test("only listed options and the expected number of arguments pass", () => {
+  const { flags, positional } = parseArgs([ID, "--yes"], { allowed: ["yes"], maxPositional: 1 });
   assert.deepEqual([...flags], ["yes"]);
   assert.deepEqual(positional, [ID]);
+  for (const arg of ["dry-run", "-dry-run", "-n", "--force", "--dry-run=true", "--", ""]) {
+    assert.throws(() => parseArgs([arg], { allowed: ["dry-run"] }), /知らないオプション|余分な引数/, arg);
+  }
+});
+
+test("a dry-run option kept by npm is noticed", () => {
+  assert.equal(npmDryRun({ npm_config_dry_run: "true" }), true);
+  assert.equal(npmDryRun({ npm_config_dryrun: "true" }), true);
+  assert.equal(npmDryRun({ npm_config_dry_run: "" }), false);
+  assert.equal(npmDryRun({ npm_config_dry_run: "false", npm_config_yes: "true" }), false);
+});
+
+test("a live version without a clean commit is untraceable", () => {
+  assert.equal(isUntraceable(deployment()), false);
+  assert.equal(isUntraceable(null), true);
+  assert.equal(isUntraceable(deployment({ deployment_trigger: { metadata: {} } })), true);
+  assert.equal(isUntraceable(deployment({ deployment_trigger: { metadata: { commit_hash: A, commit_dirty: true } } })), true);
+});
+
+test("settings need a real KV id and both Access variables", () => {
+  const kv = (id) => ({ BOOKSHELF: { namespace_id: id } });
+  const env_vars = { CF_ACCESS_TEAM_DOMAIN: { type: "plain_text", value: "x" }, CF_ACCESS_AUD: { type: "secret_text", value: "" } };
+  const results = (s) => settingsChecks(s, "x").map(([ok]) => ok);
+  assert.deepEqual(results({ kv_namespaces: kv("0".repeat(32)), env_vars }), [true, true, true]);
+  assert.deepEqual(results({ kv_namespaces: kv("REPLACE_WITH_KV_NAMESPACE_ID"), env_vars: {} }), [false, false, false]);
+  assert.deepEqual(results({ env_vars: { ...env_vars, CF_ACCESS_TEAM_DOMAIN: { type: "plain_text", value: "" } } }), [false, false, true]);
+  assert.deepEqual(results(undefined), [false, false, false]);
 });
