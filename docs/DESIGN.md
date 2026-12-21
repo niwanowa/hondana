@@ -58,9 +58,9 @@ flowchart LR
 
 | 要素 | 役割 | リポジトリ内の場所 |
 | --- | --- | --- |
-| Pages | `public/` を静的配信。プロジェクト名は `<your-project>`（自分で決める） | `wrangler.toml`（`pages_build_output_dir = "public"`）、`public/_headers` |
+| Pages | `public/` を静的配信。プロジェクト名は `<your-project>`（自分で決める）。Git 連携なしの手動デプロイ | `public/_headers`、`scripts/deploy.mjs`（ローカル開発用に `wrangler.toml`） |
 | Pages Functions | `GET /api/books` と `PATCH /api/books/:id`（読了日だけ）を実装 | `functions/api/books.js`、`functions/api/books/[id].js`、`functions/_lib/*.js` |
-| Workers KV | スナップショット JSON を 1 キー（`snapshot`）だけ保存。読了の記録時はその本の `finishedOn` だけ書き換える | `wrangler.toml` の `[[kv_namespaces]]`（binding `BOOKSHELF`） |
+| Workers KV | スナップショット JSON を 1 キー（`snapshot`）だけ保存。読了の記録時はその本の `finishedOn` だけ書き換える | 本番はダッシュボードのバインディング（`BOOKSHELF`）。ローカルは `wrangler.toml` の `[[kv_namespaces]]` |
 | Cache API | Notion から読んだ結果を約5分保持 | `functions/api/books.js` |
 | Access | 誰が開けるかを決める。設定はリポジトリの外 | なし（関数側の検証は `functions/_lib/access.js`） |
 
@@ -306,17 +306,20 @@ API が返す本（Book）の形と、Notion のプロパティとの対応で�
 ### リポジトリに置かないもの
 
 - 秘密（Notion トークンなど）、KV namespace id、Cloudflare アカウント ID、Access の AUD とチームドメイン、実際の蔵書やスナップショット。
-- `wrangler.toml` の KV id はプレースホルダ `REPLACE_WITH_KV_NAMESPACE_ID` です。デプロイする人が自分の環境で置き換えます（置き換えたファイルはコミットしません）。アカウント ID は書きません。
-- 秘密は `wrangler pages secret put <名前> --project-name <your-project>` で設定します。ローカルでは `.dev.vars` を使います。
+- `wrangler.toml` の KV id はプレースホルダ `REPLACE_WITH_KV_NAMESPACE_ID` のままです。ローカル開発とスナップショットの投入で要るときだけ手元で置き換えます（置き換えたファイルはコミットしません）。アカウント ID は書きません。
+- 本番の KV バインディング、互換日、環境変数・secret はダッシュボード（Pages プロジェクトの設定）で管理します。秘密は `wrangler pages secret put <名前> --project-name <your-project>` でも設定できます。ローカルでは `.dev.vars` を使います。
 
 ### デプロイ
 
-1. Pages プロジェクトと KV namespace を用意し、`wrangler.toml` の id を手元で置き換える。
+手動デプロイです。Pages プロジェクトは Git と連携しておらず、CI もありません。
+
+1. Pages プロジェクトと KV namespace を用意し、ダッシュボードで `BOOKSHELF` バインディングと互換日を Production / Preview に付ける。
 2. `CF_ACCESS_TEAM_DOMAIN`、`CF_ACCESS_AUD`、読了を記録するなら `NOTION_TOKEN`（Pages の secret）、ライブ取得するなら `NOTION_DATA_SOURCE_ID` を設定する。
 3. Access アプリケーションを、独自ドメイン、pages.dev、プレビューのホスト名に掛ける。
-4. `npm run deploy`（`wrangler pages deploy public --project-name <your-project>`。`package.json` の `deploy` スクリプトのプロジェクト名は自分の名前に合わせて直す）。
+4. 環境変数 `CLOUDFLARE_API_TOKEN`（Cloudflare Pages: 編集、アカウント設定: 読み取り）と `CLOUDFLARE_ACCOUNT_ID` を渡し、`origin/main` の先端で `npm run deploy`。
+5. `npm run check:prod` で、本番のコミットと Access のリダイレクトを確かめる。
 
-デプロイは自動化していません（CI はありません）。
+`npm run deploy` は、未コミットの変更や HEAD と `origin/main` の不一致、テストの失敗で止まります。コミットの `public/`・`functions/`・`package.json` だけを一時フォルダに書き出し、`wrangler.toml` なしでデプロイするので、ダッシュボードの設定はそのまま使われます。デプロイ前に今の本番のデプロイ ID（戻し先）を表示し、`npm run rollback -- <ID> --yes` で戻せます。手順の詳細は [SETUP-CLOUDFLARE.md の 6 節](SETUP-CLOUDFLARE.md#6-デプロイ) にあります。
 
 ### スナップショットの投入
 
@@ -345,6 +348,7 @@ npm run dev     # wrangler pages dev
   - `_headers` の内容
   - 「次なに読む？」のレイアウト上の制約
   - ランダム選択と検索
+  - デプロイ用スクリプトの判定（未コミットの変更・HEAD と `origin/main` の不一致で止まる、書き出すファイル、Access ログインへのリダイレクト、戻し先の条件）
 - テスト用の鍵と JWT は、実行時に `testing/access-jwt.js` で生成します。
 
 ## 9. セキュリティ上の考慮

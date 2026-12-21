@@ -21,8 +21,10 @@
 - `scripts/lib/import-rules.mjs` … 取り込みで巻が増えたら 読了日 を消す判定（取り込みスクリプトから使う）
 - `functions/_lib/notion.js` … Notion のページを本の形へ変換する純粋関数
 - `functions/_lib/access.js` … Cloudflare Access の JWT 検証（Web Crypto、RS256）
+- `functions/_lib/present.js` … 複数アカウントで持っている本を、巻数の多いアカウントの表示にする（`holdings`）
 - `public/_headers` … CSP、`X-Content-Type-Options`、`Referrer-Policy`
 - `scripts/upload-snapshot.mjs` … スナップショット JSON を KV へ入れる
+- `scripts/deploy.mjs`、`scripts/check-prod.mjs`、`scripts/rollback.mjs` … 本番のデプロイ、デプロイ後の確認、戻し（[デプロイ](#デプロイ)）
 
 `GET /api/books` は次の JSON を返します。
 
@@ -37,6 +39,8 @@
 - どちらも無いときは KV バインディング `BOOKSHELF` のキー `snapshot` を読みます。中身は `{ "generatedAt", "books" }` です。無ければ 503 の JSON です。
 
 本の形は `id`, `title`, `author`, `kind`, `genre`, `accounts`, `stores`, `status`, `volumes`, `cover`, `url`, `adult`, `finishedOn` です。Notion のプロパティ名は `作品名`、`作者`、`種類`、`ジャンル`、`アカウント`、`ストア`、`状態`、`持っている巻`、`表紙URL`（無ければ `表紙` の先頭ファイル、さらにページカバー）、`作品URL`、`成人向け`、`読了日` です。
+
+スナップショットの行には、任意でアカウントごとの控え `holdings` を足せます。あるときは、巻数の多いアカウントの `accounts`・`volumes`・`url`・`cover`・`stores` を返します。`holdings` 自体は応答に出しません。決め方は [docs/DESIGN.md の「複数アカウントの表示」](docs/DESIGN.md#複数アカウントの表示) にあります。
 
 ### 読了
 
@@ -61,7 +65,7 @@
 
 Access は独自ドメインだけでなく、`<your-project>.pages.dev` とプレビュー（`*.<your-project>.pages.dev`）にもかけてください。どれか一つでも外れていると、そのホスト名からは静的ファイルが見えます（本棚の中身は JWT 検証で 401 になります）。AUD とチームドメインは値をリポジトリに書かず、secret で渡します。
 
-`wrangler.toml` の KV id はプレースホルダ `REPLACE_WITH_KV_NAMESPACE_ID` です。自分の namespace id に置き換えてからデプロイしてください。アカウント ID はファイルに書きません。
+本番の KV バインディングと環境変数・secret は、Cloudflare のダッシュボード（Pages プロジェクトの設定）で管理します。`wrangler.toml` の KV id はプレースホルダ `REPLACE_WITH_KV_NAMESPACE_ID` のままで、デプロイには使いません（[デプロイ](#デプロイ)）。ローカル開発と `scripts/upload-snapshot.mjs` で KV を使うときだけ、手元のコピーで置き換えます（コミットしない）。アカウント ID はファイルに書きません。
 
 ローカルは `.dev.vars.example` を `.dev.vars` にコピーして値を入れます。`wrangler pages dev` の前には Access がないので、ローカルでは `HONDANA_LOCAL_DEV_NO_ACCESS=1` を使います。これは本番の secret には入れないでください（入れても localhost 以外では効きません）。
 
@@ -98,13 +102,48 @@ npx wrangler kv key put --binding BOOKSHELF snapshot --path sample/snapshot.exam
 
 ## デプロイ
 
-自動ではデプロイしません。出すときは、Pages プロジェクト（以下 `<your-project>`）と KV namespace を作り、`wrangler.toml` の id を置き換え、secret を設定してから次を実行します。
+本番は手動デプロイです。Pages プロジェクトは Git と連携しておらず、CI からもデプロイしません。KV バインディングと環境変数はダッシュボードで設定済みのものを使い、デプロイでは変えません。
+
+認証は、環境変数 `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を渡します。トークンに要る権限は **Cloudflare Pages: 編集** と **アカウント設定: 読み取り** です。
 
 ```
-npm run deploy
+npm ci
+npm run deploy:dry-run   # 確認だけ。本番には上げない
+npm run deploy           # origin/main の先端を本番へ
+npm run check:prod       # デプロイ後の確認
 ```
 
-これは `wrangler pages deploy public --project-name <your-project>` です。`package.json` の `deploy` スクリプトのプロジェクト名は初期値のままなので、自分の Pages プロジェクト名に合わせて直してください。誰が開けるかは Cloudflare Access で決めてください。`CF_ACCESS_TEAM_DOMAIN` と `CF_ACCESS_AUD` を入れないと `/api/books` は常に 401 です。
+`npm run deploy`（`scripts/deploy.mjs`）は次の順に進み、どこかで引っかかれば止まります。
+
+1. `git fetch origin main` のあと、作業ツリーに未コミットの変更（追跡していないファイルも含む）があるか、HEAD が `origin/main` と違えば止まる。
+2. `node --test`（`npm test` と同じ）が通らなければ止まる。
+3. 今の本番のデプロイ（戻し先）の ID とコミットを表示する。そのコミットが `origin/main` に含まれていなければ、上書きで変更が消えるおそれがあるので止まる。
+4. そのコミットの `public/`・`functions/`・`package.json` だけを、リポジトリ外の一時フォルダに書き出す。`wrangler.toml` は書き出さない（一時フォルダより上に wrangler の設定ファイルがあっても止まる）。
+5. 一時フォルダで `wrangler pages deploy public --project-name hondana --branch main --commit-hash <SHA> --commit-message <件名> --commit-dirty=false` を実行する。
+6. 新しい本番のデプロイと、戻すときのコマンドを表示し、一時フォルダを消す。
+
+`npm run deploy:dry-run` は 1〜4 まで同じように進み、5 のコマンドを表示するだけで上げません。認証情報が無くても動き、そのときは 3 を飛ばします。
+
+`wrangler.toml` を使わないのは、本番の KV と環境変数をダッシュボードで管理しているためです。リポジトリ直下で `wrangler pages deploy` を直接実行すると、`wrangler.toml` のプレースホルダの KV id が使われ、`wrangler.toml` に無い `CF_ACCESS_*` などの変数も外れるおそれがあります（コードと Wrangler の説明からの見立てで、試してはいません）。直接実行しないでください。
+
+`npm run check:prod`（`scripts/check-prod.mjs`、読み取りだけ）は次を確かめます。
+
+- 今の production デプロイが成功していて、コミットが `origin/main` の先端と同じ
+- 未認証の `/` と `/api/books` が、本番のホスト名でもデプロイ固有の URL でも、Access のログインへ回される
+
+### 戻し方
+
+```
+npm run rollback                          # 最近の production デプロイの一覧（読み取りだけ）
+npm run rollback -- <デプロイ ID>         # 戻し先の確認だけ（読み取りだけ）
+npm run rollback -- <デプロイ ID> --yes   # 本番をそのデプロイに戻す
+```
+
+デプロイ ID は完全な UUID で指定します。成功した production のデプロイで、今の本番と違うものだけを受け付けます。中では Cloudflare API の Pages の rollback（`POST .../deployments/<ID>/rollback`）を呼びます。`npm run deploy` は始めに戻し先の ID を表示し、終わりに戻すときのコマンドを表示します。
+
+ダッシュボードからも戻せます。Workers & Pages → プロジェクト → デプロイ で戻し先のメニューを開き、「このデプロイにロールバック」を選びます。
+
+自分の環境に作り直すときは、プロジェクト名 `hondana` を `scripts/lib/deploy-rules.mjs` の `PROJECT_NAME` で変えます。誰が開けるかは Cloudflare Access で決めてください。`CF_ACCESS_TEAM_DOMAIN` と `CF_ACCESS_AUD` を入れないと `/api/books` は常に 401 です。構成の作り方は [docs/SETUP-CLOUDFLARE.md](docs/SETUP-CLOUDFLARE.md) にあります。
 
 ## テスト
 
@@ -112,4 +151,4 @@ npm run deploy
 npm test
 ```
 
-Notion の変換、Access JWT の検証（ヘッダなし・偽造・ユーザー・サービストークン・設定なし）、読了日の書き込み API（検証、Notion → KV の順序と失敗時の扱い）、Notion 失敗時の戻り先、Service Worker が本棚を端末に保存しないこと、ストア別のリンク名、「もう1回」が候補2件以上のとき今の本を引き直さないことなどを確認します。
+Notion の変換、Access JWT の検証（ヘッダなし・偽造・ユーザー・サービストークン・設定なし）、読了日の書き込み API（検証、Notion → KV の順序と失敗時の扱い）、Notion 失敗時の戻り先、Service Worker が本棚を端末に保存しないこと、ストア別のリンク名、「もう1回」が候補2件以上のとき今の本を引き直さないことなどを確認します。デプロイ用スクリプトの判定（未コミットの変更や HEAD の不一致で止まること、書き出すファイル、Access のログインへのリダイレクトの判定、戻し先の条件）もテストします。これらのテストは Cloudflare には接続しません。
