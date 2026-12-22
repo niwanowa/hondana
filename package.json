@@ -4,7 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler pages dev",
-    "deploy": "wrangler pages deploy public --project-name hondana",
+    "deploy": "node scripts/deploy.mjs",
+    "deploy:dry-run": "node scripts/deploy.mjs --dry-run",
+    "check:prod": "node scripts/check-prod.mjs",
+    "rollback": "node scripts/rollback.mjs",
     "test": "node --test"
   },
   "devDependencies": {

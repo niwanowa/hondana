@@ -1,6 +1,12 @@
 # Cloudflare の構成を作り、デプロイする
 
-この文書は、本棚アプリを自分の Cloudflare アカウントで動かす手順です。リポジトリ内の `wrangler.toml` はプロジェクト名の初期値が `hondana` です。変えたいときは、その名前に合わせて Pages プロジェクトを作るか、`wrangler.toml` の `name` を合わせてください。以下ではプロジェクト名を `<your-project>` と書きます。
+この文書は、本棚アプリを自分の Cloudflare アカウントで動かす手順です。デプロイ用のスクリプトはプロジェクト名 `hondana` を使います（`scripts/lib/deploy-rules.mjs` の `PROJECT_NAME`）。別の名前にするときは、そこと `wrangler.toml` の `name` を合わせてください。以下ではプロジェクト名を `<your-project>` と書きます。
+
+運用の前提は次のとおりです。
+
+- Pages プロジェクトは Git と連携しない（Direct Upload）。デプロイは手元から `npm run deploy` で行う。
+- KV バインディング、互換日、環境変数・secret は**ダッシュボード（Pages プロジェクトの設定）で管理**する。デプロイには `wrangler.toml` を含めないので、デプロイで設定は変わらない。
+- `wrangler.toml` は、ローカル開発（`npm run dev`）と `scripts/upload-snapshot.mjs` のためのものです。KV id はプレースホルダのままコミットします。
 
 アカウント ID、KV namespace id、Access の AUD、チームドメイン、メールアドレス、トークンなどの**値は書きません**。プレースホルダを自分の値に置き換えてください。
 
@@ -22,9 +28,15 @@
 - このリポジトリのクローン
 
 ```bash
-npm install
-npx wrangler login
+npm ci
 ```
+
+Wrangler の認証は、環境変数 `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を渡します。デプロイ、確認、戻しのスクリプトもこの 2 つを読みます。トークンはダッシュボードで作り、権限は次の 2 つを想定しています。
+
+- アカウント / **Cloudflare Pages: 編集**
+- アカウント / **アカウント設定: 読み取り**（必要かどうかは未確認）
+
+KV へスナップショットを入れる（5 節の B）なら、KV を書く権限（Workers KV Storage: 編集）も要るはずです（未確認）。トークンの値はリポジトリやコマンド履歴に残さず、パスワードマネージャーなどから環境変数として渡してください。ローカル開発だけなら `npx wrangler login` でも構いません。
 
 ## 2. Pages プロジェクトと KV
 
@@ -36,7 +48,12 @@ npx wrangler pages project create <your-project>
 npx wrangler kv namespace create bookshelf
 ```
 
-`wrangler.toml` のプレースホルダを、**手元のコピーだけ**で置き換えます。置き換えたファイルはコミットしないでください。
+ダッシュボードの Workers & Pages → `<your-project>` → 設定 で、Production と Preview の両方に次を付けます。
+
+- KV バインディング: 変数名 **`BOOKSHELF`**、上で作った namespace
+- 互換日: `2025-09-03`（フラグは不要）
+
+ローカル開発やスナップショットの投入で KV id が要るときは、`wrangler.toml` のプレースホルダを**手元のコピーだけ**で置き換えます。置き換えたファイルはコミットしないでください。デプロイはこのファイルを使いません。
 
 ```toml
 name = "<your-project>"
@@ -49,8 +66,7 @@ id = "<KV_NAMESPACE_ID>"
 ```
 
 - バインディング名は **`BOOKSHELF`** で固定です（コードがこの名前を読むため）。
-- 互換日は `wrangler.toml` のとおり `2025-09-03` を使います。フラグは不要です。
-- 本番だけでなく、プレビュー環境にも同じ `BOOKSHELF` バインディングを付けてください。`wrangler pages deploy` は、このファイルの KV 設定をデプロイに含めます。ダッシュボードで付ける場合は Production と Preview の両方に追加します。
+- `wrangler.toml` があるディレクトリで `wrangler pages deploy` を実行すると、Wrangler はこのファイルの設定（プレースホルダの KV id を含む）をデプロイに使い、ファイルに無い変数はそのデプロイから外れるおそれがあります（Wrangler の説明とコードからの見立てで、試してはいません）。そのため `npm run deploy` は `wrangler.toml` を含めずにデプロイします（6 節）。
 
 ## 3. 環境変数と secret
 
@@ -157,6 +173,7 @@ CI やスクリプトから HTML / API を確認するとき、ブラウザの�
 
 - `finishedOn` は Notion の **読了日** です。`"YYYY-MM-DD"` なら読了、`null`（またはフィールド無し）なら未読です。**状態** の値は読了の判定に使いません。
 - アプリから読了を記録するには、`id` が Notion のページ ID である必要があります。ページ URL の末尾の 32 桁の16進（ハイフンなし）でも、ハイフン付きの UUID でも構いません。架空の `sample-...` のような id の本は記録できません（400）。
+- 同じ作品を複数アカウントで持っているときは、行に任意の `holdings`（アカウントごとの `account`・`volumes`・`url`・`cover`・`stores`）を足せます。`GET /api/books` は巻数の多いアカウントの値をその本の表示にし、`holdings` 自体は応答から外します。`holdings` が無い行はそのまま返します。決め方は [DESIGN.md の「複数アカウントの表示」](DESIGN.md#複数アカウントの表示) にあります。
 
 ### 読了の記録（書き込み API）
 
@@ -180,7 +197,7 @@ Content-Type: application/json
 作ったファイルをリモート KV へ入れる:
 
 ```bash
-# wrangler.toml の KV id を手元で置き換えた状態で
+# wrangler.toml の KV id を、手元のコピーだけでダッシュボードの BOOKSHELF と同じ namespace に置き換えた状態で
 node scripts/upload-snapshot.mjs path/to/snapshot.json
 ```
 
@@ -188,17 +205,62 @@ node scripts/upload-snapshot.mjs path/to/snapshot.json
 
 ## 6. デプロイ
 
+手動デプロイです。`origin/main` の先端だけを本番に上げます。1 節の環境変数 `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を渡して実行します。
+
 ```bash
-npm test
+git fetch origin main
+git switch --detach origin/main   # または main を origin/main に合わせる
+npm ci
+npm run deploy:dry-run            # 確認だけ。本番には上げない
 npm run deploy
-# 中身は: wrangler pages deploy public --project-name <your-project>
 ```
 
-`wrangler.toml` の KV id は、デプロイに使う手元のコピーだけを置き換えてください。初回はダッシュボードでプロジェクトを作ってからでも構いません。
+`npm run deploy`（`scripts/deploy.mjs`）がすること:
 
-デプロイ後、3 節の環境変数が Production / Preview に入っていることを確認します。`CF_ACCESS_*` が無いと `/api/books` は 401 のままです。
+1. `git fetch origin main` のあと、未コミットの変更（追跡していないファイルも含む）があるか、HEAD が `origin/main` と違えば止まる。
+2. `node --test` が通らなければ止まる。
+3. Pages の本番ブランチが `main` でなければ止まる。今の本番のデプロイ（戻し先）の ID とコミットを表示し、そのコミットが `origin/main` に含まれていない、記録されていない、または未コミットの変更を含むときは止まる。
+4. コミットの `public/`・`functions/`・`package.json` だけを、OS の一時フォルダに書き出す。`wrangler.toml` は含めない。一時フォルダより上に `wrangler.toml` / `wrangler.json` / `wrangler.jsonc` / `.wrangler/deploy/config.json` があれば止まる。
+5. その一時フォルダで `wrangler pages deploy public --project-name <your-project> --branch main --commit-hash <SHA> --commit-message=<件名> --commit-dirty=false` を実行する。
+6. 戻すときのコマンドと新しい本番のデプロイを表示する。本番がそのコミットになったことを確かめられなければ、終了コード 1 で終わる。成功しても失敗しても一時フォルダは消す。
+
+`npm run deploy:dry-run` は 5 のコマンドを表示するだけで、上げません。認証情報が無くても 1・2・4 は動きます（3 は飛ばします）。`npm run deploy --dry-run` のように書いても、上げずに dry-run になります。知らないオプションや余分な引数があれば止まります。
+
+今の本番のコミットが記録されていないとき（初めてのデプロイも含む）は 3 で止まります。main に無い変更が無いことを確かめたうえで続けるなら、`npm run deploy -- --allow-unknown-production` を使います。
+
+設定（KV、互換日、環境変数、secret）はダッシュボードのものがそのまま使われ、デプロイでは変わりません。初めてのときは、3 節の環境変数が Production / Preview に入っていることを先に確かめてください。`CF_ACCESS_*` が無いと `/api/books` は 401 のままです。
+
+リポジトリ直下で `wrangler pages deploy` を直接実行しないでください。`wrangler.toml` のプレースホルダの KV id が使われるおそれがあります（2 節）。
+
+### 戻し方
+
+```bash
+npm run rollback                          # 最近の production デプロイの一覧（読み取りだけ）
+npm run rollback -- <デプロイ ID>         # 戻し先の確認だけ（読み取りだけ）
+npm run rollback -- <デプロイ ID> --yes   # 本番をそのデプロイに戻す
+```
+
+- 戻し先の ID は、`npm run deploy` が始めに「今の本番（戻し先）」として表示します。
+- ID は完全な UUID で指定します。ID が無い、`--yes` が無いときは本番を変えません。
+- 成功した production のデプロイで、今の本番と違うものだけを受け付けます。
+- 中では Cloudflare API の `POST /accounts/<アカウント>/pages/projects/<your-project>/deployments/<ID>/rollback` を呼びます。
+- ダッシュボードからも戻せます。Workers & Pages → `<your-project>` → デプロイ で戻し先のメニューを開き、「このデプロイにロールバック」を選びます。
+
+戻したあとの `npm run check:prod` は、戻し先のコミットが `origin/main` の先端と違えばコミットの確認が NG になります。設定と Access の確認はそのまま使えます。`--yes` を付けた実際のロールバックは未確認です。
 
 ## 7. 動作確認
+
+デプロイのあと、まず次を実行します（読み取りだけ。1 節の環境変数が要ります）。
+
+```bash
+npm run check:prod
+```
+
+- 今の production デプロイが成功していて、コミットが `origin/main` の先端と同じで、未コミットの変更を含まないか
+- 本番の設定と今の本番デプロイの両方に、仮の値でない `BOOKSHELF` と、`CF_ACCESS_TEAM_DOMAIN`・`CF_ACCESS_AUD` があるか（値は表示しない）
+- 未認証（リダイレクトを追わない）の `/` と `/api/books` が、本番のホスト名とそのデプロイ固有の URL の両方で、Access のログイン（`https://<team>.cloudflareaccess.com/cdn-cgi/access/login/...`）へ回されるか
+
+どれかが通らなければ終了コード 1 です。ログイン後の画面は、下の表のとおりブラウザで確かめます。
 
 `<origin>` は `https://<your-project>.pages.dev` です。
 

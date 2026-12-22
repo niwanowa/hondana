@@ -2,7 +2,9 @@ name = "hondana"
 pages_build_output_dir = "public"
 compatibility_date = "2025-09-03"
 
-# Substitute your own KV namespace id before deploy.
+# Used by `npm run dev` and scripts/upload-snapshot.mjs only. `npm run deploy`
+# leaves this file out; production bindings and variables live in the dashboard.
+# Substitute the KV namespace id in your local copy only; never commit it.
 # Do not put a Cloudflare account id in this file.
 [[kv_namespaces]]
 binding = "BOOKSHELF"
