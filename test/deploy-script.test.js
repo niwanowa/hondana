@@ -31,6 +31,14 @@ globalThis.fetch = async (input, { method = "GET" } = {}) => {
   if (url.hostname !== "api.cloudflare.com") {
     return new Response(null, { status: 302, headers: { location: "https://team.cloudflareaccess.com/cdn-cgi/access/login/x" } });
   }
+  // After a rollback request, each read of the project takes the next entry of
+  // state.rolledBack (the last one repeats).
+  const log = readFileSync(base + "/requests", "utf8").trim().split("\\n");
+  const posted = log.findIndex((line) => line.startsWith("POST "));
+  if (posted >= 0 && method === "GET" && url.pathname.endsWith("/projects/hondana")) {
+    const reads = log.slice(posted + 1).filter((line) => line.endsWith("/projects/hondana")).length;
+    return Response.json({ success: true, result: state.rolledBack[Math.min(reads, state.rolledBack.length) - 1] });
+  }
   const id = url.pathname.match(/\\/deployments\\/([^/]+)$/)?.[1];
   const result = url.pathname.endsWith("/deployments") ? [] : id ? state.deployments[id] : existsSync(base + "/wrangler-called") ? state.after : state.before;
   return Response.json({ success: true, result });
@@ -229,9 +237,29 @@ describe("deploy scripts in a throwaway clone", { skip: !hasGit, concurrency: 4 
     assert.equal((await ctx.run("rollback.mjs", [OLD_ID, "--yes"], { env: { npm_config_dry_run: "true" } })).status, 1);
     assert.doesNotMatch(ctx.requests(), /POST/);
 
+    // Every deployment here has the same commit. The switch shows on the second read.
+    ctx.state.rolledBack = [ctx.state.before, { ...ctx.state.before, canonical_deployment: ctx.state.deployments[OLD_ID] }];
     const r = await ctx.run("rollback.mjs", [OLD_ID, "--yes"]);
     assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, new RegExp(`今の本番: ${OLD_ID}`));
     assert.deepEqual(ctx.requests().match(/^POST .*$/gm)?.map((l) => l.split("/projects/")[1]), [`hondana/deployments/${OLD_ID}/rollback`]);
+  });
+
+  test("rollback fails while the old deployment stays live, even with the same commit", async (t) => {
+    const ctx = setup(t);
+    ctx.state.rolledBack = [ctx.state.before];
+    const r = await ctx.run("rollback.mjs", [OLD_ID, "--yes"]);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /確かめられません/);
+  });
+
+  test("rollback fails when the new live deployment is not finished", async (t) => {
+    const ctx = setup(t);
+    const unfinished = { ...ctx.state.deployments[OLD_ID], latest_stage: { name: "deploy", status: "active" } };
+    ctx.state.rolledBack = [{ ...ctx.state.before, canonical_deployment: unfinished }];
+    const r = await ctx.run("rollback.mjs", [OLD_ID, "--yes"]);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /確かめられません/);
   });
 });
 

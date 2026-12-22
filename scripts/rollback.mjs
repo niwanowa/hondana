@@ -6,8 +6,23 @@
 //
 // The deployment id is never guessed: without one, nothing changes.
 // Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the environment.
-import { deploymentCommit, describeDeployment, isDeploymentId, npmDryRun, parseArgs, rollbackProblems } from "./lib/deploy-rules.mjs";
+import { deploymentCommit, describeDeployment, isDeployed, isDeploymentId, npmDryRun, parseArgs, rollbackProblems } from "./lib/deploy-rules.mjs";
 import { credentials, getDeployment, getProject, listProductionDeployments, reportStop, rollbackTo } from "./lib/ops.mjs";
+
+// Same idea as waitForLive in deploy.mjs. The live id must differ from the one
+// before the rollback: both may carry the same commit. Whether the API then
+// shows the target's id or a new one is unconfirmed, so either is accepted as
+// long as it is the target or has the target's commit.
+async function waitForRollback(creds, target, previousId) {
+  for (let attempt = 1; ; attempt++) {
+    const live = (await getProject(creds)).canonical_deployment;
+    const commit = deploymentCommit(target);
+    const matches = live?.id === target.id || (commit !== null && deploymentCommit(live) === commit);
+    const confirmed = matches && isDeployed(live) && live.id !== previousId;
+    if (confirmed || attempt === 4) return { live, confirmed };
+    await new Promise((done) => setTimeout(done, 1500));
+  }
+}
 
 try {
   const { flags, positional } = parseArgs(process.argv.slice(2), { allowed: ["yes"], maxPositional: 1 });
@@ -35,9 +50,9 @@ try {
     } else {
       const result = await rollbackTo(creds, id);
       console.log(`ロールバックを依頼しました: ${describeDeployment(result)}`);
-      const now = (await getProject(creds)).canonical_deployment;
-      console.log(`今の本番: ${describeDeployment(now)}`);
-      if (now?.id !== id && (!deploymentCommit(target) || deploymentCommit(now) !== deploymentCommit(target))) {
+      const { live, confirmed } = await waitForRollback(creds, target, current?.id);
+      console.log(`今の本番: ${describeDeployment(live)}`);
+      if (!confirmed) {
         throw new Error("依頼は受け付けられましたが、本番が戻し先になったことを確かめられません。ダッシュボードで確かめてください。");
       }
       console.log("次に: npm run check:prod（戻し先のコミットが origin/main の先端と違うときは、コミットの確認が NG になります）");
